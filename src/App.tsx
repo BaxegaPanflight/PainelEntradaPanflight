@@ -1,0 +1,55 @@
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom"
+import { AuthProvider } from "@/auth/AuthProvider"
+import { RequireAdmin, RequireAuth } from "@/auth/guards"
+import { Toaster } from "@/components/ui/sonner"
+import AppLayout from "@/layouts/AppLayout"
+import AcceptInvitePage from "@/pages/AcceptInvitePage"
+import ComingSoonPage from "@/pages/ComingSoonPage"
+import LoginPage from "@/pages/LoginPage"
+import MyAccountPage from "@/pages/MyAccountPage"
+
+// Convites enviados pelo painel do Supabase voltam para a Site URL (raiz),
+// não para /aceitar-convite. Se o link trouxe um convite (ou erro de link),
+// leva a pessoa para criar a senha, mantendo o hash para o Supabase ler.
+function FallbackRedirect() {
+  const { hash } = useLocation()
+  const params = new URLSearchParams(hash.replace(/^#/, ""))
+  if (params.get("type") === "invite" || params.has("error")) {
+    return <Navigate to={{ pathname: "/aceitar-convite", hash }} replace />
+  }
+  return <Navigate to="/notas-pendentes" replace />
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/aceitar-convite" element={<AcceptInvitePage />} />
+
+          <Route element={<RequireAuth />}>
+            <Route element={<AppLayout />}>
+              <Route path="/notas-pendentes" element={<ComingSoonPage title="Notas pendentes" />} />
+              <Route path="/notas-pendentes/:id" element={<ComingSoonPage title="Detalhe da nota" />} />
+              <Route path="/recebimento" element={<ComingSoonPage title="Recebimento" />} />
+              <Route path="/resumo" element={<ComingSoonPage title="Resumo" />} />
+              <Route path="/fornecedores" element={<ComingSoonPage title="Fornecedores" />} />
+              <Route path="/minha-conta" element={<MyAccountPage />} />
+
+              <Route element={<RequireAdmin />}>
+                <Route path="/admin/importacoes" element={<ComingSoonPage title="Importações" />} />
+                <Route path="/admin/usuarios" element={<ComingSoonPage title="Usuários" />} />
+                <Route path="/admin/agentes" element={<ComingSoonPage title="Agentes" />} />
+                <Route path="/admin/configuracoes" element={<ComingSoonPage title="Configurações" />} />
+              </Route>
+            </Route>
+          </Route>
+
+          <Route path="*" element={<FallbackRedirect />} />
+        </Routes>
+      </BrowserRouter>
+      <Toaster position="top-right" richColors />
+    </AuthProvider>
+  )
+}

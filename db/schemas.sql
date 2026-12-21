@@ -1,0 +1,548 @@
+-- db/schemas.sql (PostgreSQL / Supabase)
+
+-- --------------------------------------------------------------------
+-- 0. Extensões
+-- --------------------------------------------------------------------
+create extension if not exists pg_trgm with schema extensions;
+
+-- --------------------------------------------------------------------
+-- 1. Função de updated_at, usada por todas as tabelas
+-- --------------------------------------------------------------------
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+-- --------------------------------------------------------------------
+-- 2. Tipos
+-- --------------------------------------------------------------------
+create type validation_status as enum ('pending', 'ok', 'not_ok');
+create type user_role as enum ('viewer', 'receiving', 'admin', 'entry_approver');
+create type import_status as enum ('imported', 'duplicate', 'rejected', 'error');
+create type invoice_entry_status as enum ('pending_entry', 'entered', 'ignored');
+create type document_kind as enum ('nfe', 'cancellation_event', 'correction_event', 'other');
+
+-- --------------------------------------------------------------------
+-- 3. Tabelas, com Row Level Security ligado
+-- --------------------------------------------------------------------
+
+create table public.company_settings (
+  id uuid primary key default gen_random_uuid(),
+  company_cnpj varchar(14) not null check (company_cnpj ~ '^[0-9]{14}$'),
+  company_name text not null,
+  watched_folder_path text not null,
+  purchase_order_regex text not null default 'pedido\s*de\s*compra\s*:?\s*(\d{2}\s*/\s*\d{6})',
+  agent_poll_interval_seconds int not null default 60 check (agent_poll_interval_seconds > 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.company_settings enable row level security;
+create trigger trg_company_settings_updated_at
+  before update on public.company_settings
+  for each row execute function public.set_updated_at();
+
+create table public.profiles (
+  id uuid primary key,
+  full_name text not null,
+  email text not null,
+  department text,
+  role user_role not null default 'viewer',
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.profiles enable row level security;
+create unique index idx_profiles_email on public.profiles (email);
+create index idx_profiles_role on public.profiles (role);
+create trigger trg_profiles_updated_at
+  before update on public.profiles
+  for each row execute function public.set_updated_at();
+
+create table public.local_agents (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  api_key_hash text not null,
+  hostname text,
+  is_active boolean not null default true,
+  last_heartbeat_at timestamptz,
+  agent_version text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.local_agents enable row level security;
+create unique index idx_local_agents_api_key_hash on public.local_agents (api_key_hash);
+create trigger trg_local_agents_updated_at
+  before update on public.local_agents
+  for each row execute function public.set_updated_at();
+
+create table public.suppliers (
+  id uuid primary key default gen_random_uuid(),
+  cnpj varchar(14) not null unique,
+  legal_name text not null,
+  trade_name text,
+  state_registration text,
+  city text,
+  state char(2),
+  erp_supplier_code text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.suppliers enable row level security;
+create index idx_suppliers_legal_name_gin_trgm_ops on public.suppliers using gin (legal_name extensions.gin_trgm_ops);
+create trigger trg_suppliers_updated_at
+  before update on public.suppliers
+  for each row execute function public.set_updated_at();
+
+create table public.xml_import_batches (
+  id uuid primary key default gen_random_uuid(),
+  agent_id uuid not null,
+  started_at timestamptz not null default now(),
+  finished_at timestamptz,
+  files_found int not null default 0 check (files_found >= 0),
+  files_imported int not null default 0 check (files_imported >= 0),
+  files_duplicated int not null default 0 check (files_duplicated >= 0),
+  files_rejected int not null default 0 check (files_rejected >= 0),
+  files_error int not null default 0 check (files_error >= 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (finished_at is null or finished_at >= started_at)
+);
+alter table public.xml_import_batches enable row level security;
+create index idx_xml_import_batches_started_at_desc on public.xml_import_batches (started_at desc);
+create index idx_xml_import_batches_agent_id on public.xml_import_batches (agent_id);
+create trigger trg_xml_import_batches_updated_at
+  before update on public.xml_import_batches
+  for each row execute function public.set_updated_at();
+
+create table public.xml_import_logs (
+  id uuid primary key default gen_random_uuid(),
+  batch_id uuid not null,
+  file_name text not null,
+  file_hash varchar(64) not null,
+  access_key varchar(44),
+  document_kind document_kind,
+  status import_status not null,
+  reason text,
+  invoice_id uuid,
+  storage_path text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.xml_import_logs enable row level security;
+create index idx_xml_import_logs_status on public.xml_import_logs (status);
+create index idx_xml_import_logs_file_hash on public.xml_import_logs (file_hash);
+create index idx_xml_import_logs_created_at_desc on public.xml_import_logs (created_at desc);
+create index idx_xml_import_logs_batch_id on public.xml_import_logs (batch_id);
+create index idx_xml_import_logs_invoice_id on public.xml_import_logs (invoice_id);
+create trigger trg_xml_import_logs_updated_at
+  before update on public.xml_import_logs
+  for each row execute function public.set_updated_at();
+
+create table public.invoices (
+  id uuid primary key default gen_random_uuid(),
+  access_key varchar(44) not null unique check (access_key ~ '^[0-9]{44}$'),
+  invoice_number text not null,
+  series text not null,
+  model varchar(2) default '55',
+  issue_date timestamptz not null,
+  supplier_id uuid not null,
+  recipient_cnpj varchar(14) not null,
+  operation_nature text,
+  total_products numeric(15,2),
+  total_freight numeric(15,2) default 0,
+  total_discount numeric(15,2) default 0,
+  total_amount numeric(15,2) not null,
+  additional_info text,
+  purchase_order_number varchar(9) check (purchase_order_number is null or purchase_order_number ~ '^[0-9]{2}/[0-9]{6}$'),
+  purchase_order_raw_match text,
+  supplier_status validation_status not null default 'pending',
+  purchase_order_status validation_status not null default 'not_ok',
+  taxes_status validation_status not null default 'pending',
+  arrival_status validation_status not null default 'pending',
+  entry_status invoice_entry_status not null default 'pending_entry',
+  is_cancelled boolean not null default false,
+  entered_at timestamptz,
+  entered_by uuid,
+  xml_storage_path text not null,
+  last_erp_check_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (entry_status <> 'entered' or entered_at is not null)
+);
+alter table public.invoices enable row level security;
+create index idx_invoices_entry_status_issue_date_desc on public.invoices (entry_status, issue_date desc);
+create index idx_invoices_invoice_number on public.invoices (invoice_number);
+create index idx_invoices_purchase_order_number on public.invoices (purchase_order_number);
+create index idx_invoices_supplier_status_purchase_order_status_taxes_status on public.invoices (supplier_status, purchase_order_status, taxes_status, arrival_status);
+create index idx_invoices_supplier_id on public.invoices (supplier_id);
+create index idx_invoices_entered_by on public.invoices (entered_by);
+create trigger trg_invoices_updated_at
+  before update on public.invoices
+  for each row execute function public.set_updated_at();
+
+create table public.invoice_items (
+  id uuid primary key default gen_random_uuid(),
+  invoice_id uuid not null,
+  item_number int not null check (item_number > 0),
+  product_code text,
+  description text not null,
+  ncm varchar(8),
+  cfop varchar(4),
+  unit text,
+  quantity numeric(15,4) not null,
+  unit_price numeric(15,6) not null,
+  total_price numeric(15,2) not null,
+  item_additional_info text,
+  item_purchase_order_ref text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (invoice_id, item_number)
+);
+alter table public.invoice_items enable row level security;
+create index idx_invoice_items_invoice_id on public.invoice_items (invoice_id);
+create trigger trg_invoice_items_updated_at
+  before update on public.invoice_items
+  for each row execute function public.set_updated_at();
+
+create table public.invoice_taxes (
+  id uuid primary key default gen_random_uuid(),
+  invoice_id uuid not null,
+  invoice_item_id uuid,
+  tax_type text not null check (tax_type in ('ICMS', 'ICMS_ST', 'IPI', 'PIS', 'COFINS', 'FCP')),
+  tax_base numeric(15,2) default 0,
+  tax_rate numeric(7,4),
+  tax_amount numeric(15,2) not null default 0,
+  cst varchar(3),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.invoice_taxes enable row level security;
+create index idx_invoice_taxes_invoice_id on public.invoice_taxes (invoice_id);
+create index idx_invoice_taxes_invoice_item_id on public.invoice_taxes (invoice_item_id);
+create trigger trg_invoice_taxes_updated_at
+  before update on public.invoice_taxes
+  for each row execute function public.set_updated_at();
+
+create table public.invoice_validations (
+  id uuid primary key default gen_random_uuid(),
+  invoice_id uuid not null,
+  validation_type text not null check (validation_type in ('supplier', 'purchase_order', 'taxes', 'arrival')),
+  status validation_status not null,
+  source text not null check (source in ('xml_regex', 'erp_odbc', 'manual')),
+  details jsonb,
+  validated_by uuid,
+  agent_id uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.invoice_validations enable row level security;
+create index idx_invoice_validations_invoice_id_validation_type_created_at_d on public.invoice_validations (invoice_id, validation_type, created_at desc);
+create index idx_invoice_validations_invoice_id on public.invoice_validations (invoice_id);
+create index idx_invoice_validations_validated_by on public.invoice_validations (validated_by);
+create index idx_invoice_validations_agent_id on public.invoice_validations (agent_id);
+create trigger trg_invoice_validations_updated_at
+  before update on public.invoice_validations
+  for each row execute function public.set_updated_at();
+
+create table public.invoice_events (
+  id uuid primary key default gen_random_uuid(),
+  access_key varchar(44) not null,
+  invoice_id uuid,
+  event_type text not null check (event_type in ('110111', '110110')),
+  event_sequence int default 1,
+  event_date timestamptz,
+  description text,
+  xml_storage_path text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (access_key, event_type, event_sequence)
+);
+alter table public.invoice_events enable row level security;
+create index idx_invoice_events_access_key on public.invoice_events (access_key);
+create index idx_invoice_events_invoice_id on public.invoice_events (invoice_id);
+create trigger trg_invoice_events_updated_at
+  before update on public.invoice_events
+  for each row execute function public.set_updated_at();
+
+create table public.audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  actor_id uuid,
+  action text not null,
+  entity text not null,
+  entity_id uuid,
+  payload jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.audit_logs enable row level security;
+create index idx_audit_logs_entity_entity_id on public.audit_logs (entity, entity_id);
+create index idx_audit_logs_created_at_desc on public.audit_logs (created_at desc);
+create index idx_audit_logs_actor_id on public.audit_logs (actor_id);
+create trigger trg_audit_logs_updated_at
+  before update on public.audit_logs
+  for each row execute function public.set_updated_at();
+
+-- --------------------------------------------------------------------
+-- 4. Relacionamentos
+-- --------------------------------------------------------------------
+alter table public.profiles add constraint profiles_id_fkey
+  foreign key (id) references auth.users(id) on delete cascade;
+alter table public.xml_import_batches add constraint xml_import_batches_agent_id_fkey
+  foreign key (agent_id) references public.local_agents(id) on delete restrict;
+alter table public.xml_import_logs add constraint xml_import_logs_batch_id_fkey
+  foreign key (batch_id) references public.xml_import_batches(id) on delete cascade;
+alter table public.xml_import_logs add constraint xml_import_logs_invoice_id_fkey
+  foreign key (invoice_id) references public.invoices(id) on delete set null;
+alter table public.invoices add constraint invoices_supplier_id_fkey
+  foreign key (supplier_id) references public.suppliers(id) on delete restrict;
+alter table public.invoices add constraint invoices_entered_by_fkey
+  foreign key (entered_by) references public.profiles(id) on delete set null;
+alter table public.invoice_items add constraint invoice_items_invoice_id_fkey
+  foreign key (invoice_id) references public.invoices(id) on delete cascade;
+alter table public.invoice_taxes add constraint invoice_taxes_invoice_id_fkey
+  foreign key (invoice_id) references public.invoices(id) on delete cascade;
+alter table public.invoice_taxes add constraint invoice_taxes_invoice_item_id_fkey
+  foreign key (invoice_item_id) references public.invoice_items(id) on delete cascade;
+alter table public.invoice_validations add constraint invoice_validations_invoice_id_fkey
+  foreign key (invoice_id) references public.invoices(id) on delete cascade;
+alter table public.invoice_validations add constraint invoice_validations_validated_by_fkey
+  foreign key (validated_by) references public.profiles(id) on delete set null;
+alter table public.invoice_validations add constraint invoice_validations_agent_id_fkey
+  foreign key (agent_id) references public.local_agents(id) on delete set null;
+alter table public.invoice_events add constraint invoice_events_invoice_id_fkey
+  foreign key (invoice_id) references public.invoices(id) on delete set null;
+alter table public.audit_logs add constraint audit_logs_actor_id_fkey
+  foreign key (actor_id) references public.profiles(id) on delete set null;
+
+-- --------------------------------------------------------------------
+-- 5. Funções usadas pelas regras de acesso
+-- --------------------------------------------------------------------
+create or replace function public.current_user_role() returns user_role language sql stable security definer set search_path = public as $$ select role from public.profiles where id = auth.uid() and is_active $$;
+
+create or replace function public.is_active_user() returns boolean language sql stable security definer set search_path = public as $$ select exists (select 1 from public.profiles where id = auth.uid() and is_active) $$;
+
+create or replace function public.is_admin() returns boolean language sql stable security definer set search_path = public as $$ select exists (select 1 from public.profiles where id = auth.uid() and is_active and role = 'admin') $$;
+
+create or replace function public.can_enter_invoice() returns boolean language sql stable security definer set search_path = public as $$ select exists (select 1 from public.profiles where id = auth.uid() and is_active and role in ('admin', 'entry_approver')) $$;
+
+-- --------------------------------------------------------------------
+-- 6. Regras de acesso
+-- --------------------------------------------------------------------
+
+create policy "company_settings_select" on public.company_settings
+  for select to authenticated using (public.is_active_user());
+create policy "company_settings_update" on public.company_settings
+  for update to authenticated using (public.is_admin()) with check (public.is_admin());
+
+create policy "profiles_select" on public.profiles
+  for select to authenticated using (id = auth.uid() or public.is_admin());
+create policy "profiles_update" on public.profiles
+  for update to authenticated using (id = auth.uid() or public.is_admin()) with check (id = auth.uid() or public.is_admin());
+
+create policy "local_agents_select" on public.local_agents
+  for select to authenticated using (public.is_admin());
+create policy "local_agents_insert" on public.local_agents
+  for insert to authenticated with check (public.is_admin());
+create policy "local_agents_update" on public.local_agents
+  for update to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "local_agents_delete" on public.local_agents
+  for delete to authenticated using (public.is_admin());
+
+create policy "suppliers_select" on public.suppliers
+  for select to authenticated using (public.is_active_user());
+
+create policy "xml_import_batches_select" on public.xml_import_batches
+  for select to authenticated using (public.is_admin());
+
+create policy "xml_import_logs_select" on public.xml_import_logs
+  for select to authenticated using (public.is_admin());
+
+create policy "invoices_select" on public.invoices
+  for select to authenticated using (public.is_active_user());
+
+create policy "invoice_items_select" on public.invoice_items
+  for select to authenticated using (public.is_active_user());
+
+create policy "invoice_taxes_select" on public.invoice_taxes
+  for select to authenticated using (public.is_active_user());
+
+create policy "invoice_validations_select" on public.invoice_validations
+  for select to authenticated using (public.is_active_user());
+
+create policy "invoice_events_select" on public.invoice_events
+  for select to authenticated using (public.is_active_user());
+
+create policy "audit_logs_select" on public.audit_logs
+  for select to authenticated using (public.is_admin());
+
+-- --------------------------------------------------------------------
+-- 7. company_settings: linha única (seed manual, sem INSERT via RLS)
+-- --------------------------------------------------------------------
+create unique index idx_company_settings_singleton on public.company_settings ((true));
+
+-- --------------------------------------------------------------------
+-- 8. Triggers de perfil (handle_new_user, protect_profile_role)
+-- --------------------------------------------------------------------
+
+-- Cria o profile ao inserir em auth.users. role = 'viewer'.
+-- Defesa em profundidade contra cadastro público: o profile nasce
+-- is_active = false. Quem ativa é a Edge Function admin-invite-user (ou um
+-- admin via set_user_role). Assim, mesmo que o signup público fique ligado
+-- por engano, a conta criada não lê nenhuma nota.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.profiles (id, full_name, email, department, role, is_active)
+  values (
+    new.id,
+    coalesce(nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''), new.email),
+    new.email,
+    nullif(trim(new.raw_user_meta_data ->> 'department'), ''),
+    'viewer',
+    false
+  );
+  return new;
+end;
+$$;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- Impede que um não-admin altere role / is_active (o usuário só edita
+-- full_name e department). Service role e funções SECURITY DEFINER
+-- (executadas como postgres) passam.
+create or replace function public.protect_profile_role()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if (new.role is distinct from old.role or new.is_active is distinct from old.is_active
+      or new.email is distinct from old.email or new.id is distinct from old.id)
+     and not public.is_admin()
+     and coalesce(auth.jwt() ->> 'role', '') <> 'service_role'
+     and current_user not in ('postgres', 'supabase_admin', 'service_role') then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger trg_profiles_protect_role
+  before update on public.profiles
+  for each row execute function public.protect_profile_role();
+
+-- --------------------------------------------------------------------
+-- 9. RPC set_user_role
+-- --------------------------------------------------------------------
+create or replace function public.set_user_role(p_user_id uuid, p_role user_role, p_is_active boolean)
+returns public.profiles
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_old public.profiles;
+  v_new public.profiles;
+begin
+  if not public.is_admin() then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+
+  select * into v_old from public.profiles where id = p_user_id for update;
+  if not found then
+    raise exception 'user_not_found' using errcode = 'P0002';
+  end if;
+
+  if p_user_id = auth.uid() and (p_role <> 'admin' or not p_is_active) then
+    raise exception 'cannot_demote_or_deactivate_self' using errcode = '42501';
+  end if;
+
+  if v_old.role = 'admin' and v_old.is_active and (p_role <> 'admin' or not p_is_active)
+     and not exists (select 1 from public.profiles
+                     where role = 'admin' and is_active and id <> p_user_id) then
+    raise exception 'last_active_admin' using errcode = '42501';
+  end if;
+
+  update public.profiles
+     set role = p_role, is_active = p_is_active
+   where id = p_user_id
+  returning * into v_new;
+
+  insert into public.audit_logs (actor_id, action, entity, entity_id, payload)
+  values (auth.uid(), 'user_role_changed', 'profiles', p_user_id,
+          jsonb_build_object('old_role', v_old.role, 'new_role', p_role,
+                             'old_is_active', v_old.is_active, 'new_is_active', p_is_active));
+
+  return v_new;
+end;
+$$;
+
+revoke execute on function public.set_user_role(uuid, user_role, boolean) from public, anon;
+grant execute on function public.set_user_role(uuid, user_role, boolean) to authenticated;
+
+-- --------------------------------------------------------------------
+-- 10. View pending_invoices_view (fonte da lista principal)
+-- --------------------------------------------------------------------
+create or replace view public.pending_invoices_view
+with (security_invoker = true)
+as
+select
+  i.id,
+  i.access_key,
+  i.invoice_number,
+  i.series,
+  i.issue_date,
+  i.total_amount,
+  i.purchase_order_number,
+  i.supplier_status,
+  i.purchase_order_status,
+  i.taxes_status,
+  i.arrival_status,
+  i.created_at,
+  i.supplier_id,
+  s.cnpj       as supplier_cnpj,
+  s.legal_name as supplier_legal_name,
+  s.trade_name as supplier_trade_name
+from public.invoices i
+join public.suppliers s on s.id = i.supplier_id
+where i.entry_status = 'pending_entry'
+  and i.is_cancelled = false;
+
+-- --------------------------------------------------------------------
+-- 11. Storage: bucket privado nfe-xml (upload só via service role)
+-- --------------------------------------------------------------------
+insert into storage.buckets (id, name, public)
+values ('nfe-xml', 'nfe-xml', false)
+on conflict (id) do nothing;
+
+create policy "nfe_xml_select_active_users" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'nfe-xml' and public.is_active_user());
+
+-- --------------------------------------------------------------------
+-- 12. Permissões das funções
+-- --------------------------------------------------------------------
+-- handle_new_user só roda como trigger; ninguém chama por RPC.
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+
+-- Funções das regras de acesso: só usuários logados (as policies precisam delas).
+revoke execute on function public.current_user_role() from public, anon;
+revoke execute on function public.is_active_user() from public, anon;
+revoke execute on function public.is_admin() from public, anon;
+revoke execute on function public.can_enter_invoice() from public, anon;
+grant execute on function public.current_user_role() to authenticated;
+grant execute on function public.is_active_user() to authenticated;
+grant execute on function public.is_admin() to authenticated;
+grant execute on function public.can_enter_invoice() to authenticated;
