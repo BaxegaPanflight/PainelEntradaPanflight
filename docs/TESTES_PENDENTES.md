@@ -22,6 +22,10 @@ Marque com `[x]` ao concluir.
 - [ ] Deixar a tela aberta em dois computadores e importar uma nota: ela deve aparecer nos dois em até 5 segundos, sem recarregar.
 - [ ] Buscar uma nota real por número, chave, fornecedor e pedido.
 
+## Detalhe da nota
+- [ ] Comparar itens, impostos e totais de uma nota real com o DANFE.
+- [ ] Clicar em **Baixar XML** e abrir o arquivo baixado.
+
 ## Limpeza
 - [ ] Apagar os 9 arquivos fictícios do teste de 22/12/2026: Supabase > Storage > `nfe-xml`, pastas `nfe`, `events` e `rejected`.
   Fazer isso **antes** de importar notas reais, porque elas usam as mesmas pastas.

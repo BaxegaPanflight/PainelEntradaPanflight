@@ -327,7 +327,9 @@ ou, para reprocessar em lote:
 
 ---
 
-### `download-invoice-xml`
+### `download-invoice-xml` (substituída)
+
+> Não foi criada. A tela gera a signed URL de 60 segundos direto no Storage, porque a política `nfe_xml_select_active_users` já restringe a leitura do bucket a usuários ativos. O contrato abaixo fica como referência.
 
 **Propósito:** liberar o download do XML original no detalhe da nota.
 
@@ -407,6 +409,7 @@ Todas as funções desta seção são **SECURITY DEFINER** e **STABLE**, com `se
 ### `get_invoice_detail(p_invoice_id uuid)`
 
 - **Tipo:** RPC.
+- **Segurança:** SECURITY DEFINER, só para trazer o nome de quem validou.
 - **Propósito:** alimentar a página `/notas-pendentes/:id`.
 - **Output:** jsonb com as chaves:
   - `invoice` (incluindo `purchase_order_raw_match`);

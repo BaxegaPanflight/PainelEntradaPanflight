@@ -932,3 +932,58 @@ grant execute on function public.get_pending_invoices(text, uuid, date, date, pu
 
 -- O Realtime respeita a RLS: cada pessoa só recebe o que pode ler.
 alter publication supabase_realtime add table public.invoices, public.xml_import_batches;
+
+-- --------------------------------------------------------------------
+-- 18. Detalhe da nota
+-- --------------------------------------------------------------------
+-- SECURITY DEFINER só para mostrar o nome de quem validou (a RLS de profiles
+-- esconde os colegas). O acesso é o mesmo da RLS das notas: usuário ativo.
+create or replace function public.get_invoice_detail(p_invoice_id uuid)
+returns jsonb
+language plpgsql stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_active_user() then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+
+  return (
+    select jsonb_build_object(
+      'invoice', to_jsonb(i) - 'supplier_id' - 'entered_by',
+      'supplier', to_jsonb(s),
+      'items', coalesce((
+        select jsonb_agg(to_jsonb(it) - 'invoice_id' - 'created_at' - 'updated_at' order by it.item_number)
+          from public.invoice_items it where it.invoice_id = i.id), '[]'),
+      'taxes', (
+        select jsonb_build_object(
+          'totals', coalesce(jsonb_agg(x.tax order by x.pos) filter (where x.item_number is null), '[]'),
+          'by_item', coalesce(jsonb_agg(x.tax order by x.item_number, x.pos) filter (where x.item_number is not null), '[]'))
+          from (
+            select it.item_number, array_position(array['ICMS', 'ICMS_ST', 'IPI', 'PIS', 'COFINS', 'FCP'], t.tax_type) as pos,
+                   jsonb_build_object('id', t.id, 'item_number', it.item_number, 'tax_type', t.tax_type, 'cst', t.cst,
+                                      'tax_base', t.tax_base, 'tax_rate', t.tax_rate, 'tax_amount', t.tax_amount) as tax
+              from public.invoice_taxes t
+              left join public.invoice_items it on it.id = t.invoice_item_id
+             where t.invoice_id = i.id) x),
+      'validations', coalesce((
+        select jsonb_agg(jsonb_build_object('id', v.id, 'validation_type', v.validation_type, 'status', v.status,
+                                            'source', v.source, 'created_at', v.created_at, 'validated_by_name', p.full_name)
+                         order by v.created_at desc, v.id)
+          from public.invoice_validations v
+          left join public.profiles p on p.id = v.validated_by
+         where v.invoice_id = i.id), '[]'),
+      'events', coalesce((
+        select jsonb_agg(jsonb_build_object('id', e.id, 'event_type', e.event_type, 'event_sequence', e.event_sequence,
+                                            'event_date', e.event_date, 'description', e.description)
+                         order by e.event_date desc nulls last, e.event_sequence desc)
+          from public.invoice_events e where e.access_key = i.access_key), '[]'))
+      from public.invoices i
+      join public.suppliers s on s.id = i.supplier_id
+     where i.id = p_invoice_id);
+end;
+$$;
+
+revoke execute on function public.get_invoice_detail(uuid) from public, anon;
+grant execute on function public.get_invoice_detail(uuid) to authenticated;
