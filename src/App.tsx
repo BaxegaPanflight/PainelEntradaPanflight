@@ -7,8 +7,11 @@ import AcceptInvitePage from "@/pages/AcceptInvitePage"
 import ComingSoonPage from "@/pages/ComingSoonPage"
 import LoginPage from "@/pages/LoginPage"
 import MyAccountPage from "@/pages/MyAccountPage"
+import DashboardPage from "@/pages/DashboardPage"
 import InvoiceDetailPage from "@/pages/InvoiceDetailPage"
 import PendingInvoicesPage from "@/pages/PendingInvoicesPage"
+import ReceivingPage from "@/pages/ReceivingPage"
+import SuppliersPage from "@/pages/SuppliersPage"
 import AgentsPage from "@/pages/admin/AgentsPage"
 import SettingsPage from "@/pages/admin/SettingsPage"
 import UsersPage from "@/pages/admin/UsersPage"
@@ -37,9 +40,9 @@ export default function App() {
             <Route element={<AppLayout />}>
               <Route path="/notas-pendentes" element={<PendingInvoicesPage />} />
               <Route path="/notas-pendentes/:id" element={<InvoiceDetailPage />} />
-              <Route path="/recebimento" element={<ComingSoonPage title="Recebimento" />} />
-              <Route path="/resumo" element={<ComingSoonPage title="Resumo" />} />
-              <Route path="/fornecedores" element={<ComingSoonPage title="Fornecedores" />} />
+              <Route path="/recebimento" element={<ReceivingPage />} />
+              <Route path="/resumo" element={<DashboardPage />} />
+              <Route path="/fornecedores" element={<SuppliersPage />} />
               <Route path="/minha-conta" element={<MyAccountPage />} />
 
               <Route element={<RequireAdmin />}>

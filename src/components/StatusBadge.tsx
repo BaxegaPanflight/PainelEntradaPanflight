@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge"
+import { cn } from "@/lib/utils"
 import { STATUS_LABELS, type ValidationStatus } from "@/lib/types"
 
 const STATUS_CLASSES: Record<ValidationStatus, string> = {
@@ -7,6 +8,6 @@ const STATUS_CLASSES: Record<ValidationStatus, string> = {
   pending: "bg-muted text-muted-foreground",
 }
 
-export function StatusBadge({ status }: { status: ValidationStatus }) {
-  return <Badge className={STATUS_CLASSES[status]}>{STATUS_LABELS[status]}</Badge>
+export function StatusBadge({ status, large = false }: { status: ValidationStatus; large?: boolean }) {
+  return <Badge className={cn(STATUS_CLASSES[status], large && "h-7 px-3 text-sm")}>{STATUS_LABELS[status]}</Badge>
 }

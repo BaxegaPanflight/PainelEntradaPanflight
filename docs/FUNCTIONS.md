@@ -366,7 +366,7 @@ Todas as funções desta seção são **SECURITY DEFINER** e **STABLE**, com `se
 
 ---
 
-### `get_pending_invoices(p_search, p_supplier_id, p_date_from, p_date_to, p_purchase_order_status, p_supplier_status, p_taxes_status, p_arrival_status, p_limit, p_offset)`
+### `get_pending_invoices(p_search, p_supplier_id, p_date_from, p_date_to, p_purchase_order_status, p_supplier_status, p_taxes_status, p_arrival_status, p_limit, p_offset, p_imported_from)`
 
 - **Tipo:** RPC chamável pelo client. SECURITY INVOKER (respeita a RLS).
 - **Propósito:** fonte da lista `/notas-pendentes` e da página `/recebimento`.
@@ -382,6 +382,7 @@ Todas as funções desta seção são **SECURITY DEFINER** e **STABLE**, com `se
 - **Regras:**
   - Consulta `pending_invoices_view` (`entry_status = 'pending_entry'` e não cancelada).
   - `p_search` usa ILIKE em número, pedido, razão social e nome fantasia. Chave de acesso e CNPJ entram na busca a partir de 8 caracteres, com ou sem pontuação, para um número curto não casar por acaso.
+  - `p_imported_from` filtra pelo dia em que a nota entrou no painel (usado pelo card "Importadas hoje").
   - `p_date_from` e `p_date_to` são dias no horário de Brasília, ambos inclusive.
   - Ordena por `issue_date desc`.
   - Exige `is_active_user()`.
@@ -395,12 +396,13 @@ Todas as funções desta seção são **SECURITY DEFINER** e **STABLE**, com `se
 - **Propósito:** alimentar os cards da página `/resumo`.
 - **Output:**
 ```json
-{ "pending_count": 0, "without_po_count": 0, "pending_total_amount": 0, "imported_today": 0 }
+{ "pending_count": 0, "without_po_count": 0, "pending_total_amount": 0, "imported_today": 0, "has_invoices": false }
 ```
 - **Regras:**
   - Os totais saem de `pending_invoices_view`.
   - `without_po_count` conta as notas com `purchase_order_status = 'not_ok'`.
   - `imported_today` conta as notas com `created_at` no dia atual, fuso America/Sao_Paulo.
+  - `has_invoices` diz se já houve alguma importação, para a mensagem de painel vazio.
   - Exige `is_active_user()`.
 - **Dispara:** RPC.
 
@@ -438,7 +440,7 @@ Todas as funções desta seção são **SECURITY DEFINER** e **STABLE**, com `se
 
 - **Tipo:** RPC.
 - **Propósito:** alimentar a página `/fornecedores` com a contagem de notas pendentes por fornecedor, que a ESTRUTURA exige mas não detalhava.
-- **Output:** `setof (supplier_id, cnpj, legal_name, trade_name, city, state, pending_count, pending_amount)`.
+- **Output:** `setof (supplier_id, cnpj, legal_name, trade_name, city, state, erp_supplier_code, pending_count, pending_amount)`, com no máximo 500 linhas e os fornecedores com mais notas primeiro.
 - **Regras:** exige `is_active_user()`.
 - **Dispara:** RPC.
 

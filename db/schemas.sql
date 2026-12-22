@@ -882,7 +882,8 @@ create or replace function public.get_pending_invoices(
   p_supplier_status public.validation_status default null,
   p_taxes_status public.validation_status default null,
   p_arrival_status public.validation_status default null,
-  p_limit int default 50, p_offset int default 0)
+  p_limit int default 50, p_offset int default 0,
+  p_imported_from date default null)
 returns table (
   id uuid, access_key text, invoice_number text, series text, issue_date timestamptz, total_amount numeric,
   supplier_id uuid, supplier_name text, supplier_cnpj text, purchase_order_number text,
@@ -921,14 +922,15 @@ begin
      and (p_supplier_status is null or v.supplier_status = p_supplier_status)
      and (p_taxes_status is null or v.taxes_status = p_taxes_status)
      and (p_arrival_status is null or v.arrival_status = p_arrival_status)
+     and (p_imported_from is null or v.created_at >= p_imported_from::timestamp at time zone 'America/Sao_Paulo')
    order by v.issue_date desc, v.id
    limit least(greatest(coalesce(p_limit, 50), 1), 200)
   offset greatest(coalesce(p_offset, 0), 0);
 end;
 $$;
 
-revoke execute on function public.get_pending_invoices(text, uuid, date, date, public.validation_status, public.validation_status, public.validation_status, public.validation_status, int, int) from public, anon;
-grant execute on function public.get_pending_invoices(text, uuid, date, date, public.validation_status, public.validation_status, public.validation_status, public.validation_status, int, int) to authenticated;
+revoke execute on function public.get_pending_invoices(text, uuid, date, date, public.validation_status, public.validation_status, public.validation_status, public.validation_status, int, int, date) from public, anon;
+grant execute on function public.get_pending_invoices(text, uuid, date, date, public.validation_status, public.validation_status, public.validation_status, public.validation_status, int, int, date) to authenticated;
 
 -- O Realtime respeita a RLS: cada pessoa só recebe o que pode ler.
 alter publication supabase_realtime add table public.invoices, public.xml_import_batches;
@@ -987,3 +989,64 @@ $$;
 
 revoke execute on function public.get_invoice_detail(uuid) from public, anon;
 grant execute on function public.get_invoice_detail(uuid) to authenticated;
+
+-- --------------------------------------------------------------------
+-- 19. Resumo e fornecedores
+-- --------------------------------------------------------------------
+create or replace function public.get_dashboard_summary()
+returns jsonb
+language plpgsql stable
+set search_path = ''
+as $$
+begin
+  if not public.is_active_user() then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  return (
+    select jsonb_build_object(
+      'pending_count', count(*),
+      'without_po_count', count(*) filter (where v.purchase_order_status = 'not_ok'),
+      'pending_total_amount', coalesce(sum(v.total_amount), 0),
+      'imported_today', count(*) filter (
+        where v.created_at >= date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'),
+      'has_invoices', exists (select 1 from public.invoices))
+      from public.pending_invoices_view v);
+end;
+$$;
+
+-- Fornecedores com mais notas pendentes primeiro, no máximo 500 por consulta.
+create or replace function public.get_suppliers_summary(p_search text default null)
+returns table (
+  supplier_id uuid, cnpj text, legal_name text, trade_name text, city text, state text,
+  erp_supplier_code text, pending_count bigint, pending_amount numeric)
+language plpgsql stable
+set search_path = ''
+as $$
+declare
+  v_search text := nullif(trim(p_search), '');
+  v_like text := '%' || regexp_replace(v_search, '([\\%_])', '\\\1', 'g') || '%';
+  v_code text := upper(regexp_replace(v_search, '[^0-9A-Za-z]', '', 'g'));
+begin
+  if not public.is_active_user() then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  return query
+  select s.id, s.cnpj::text, s.legal_name, s.trade_name, s.city, s.state::text, s.erp_supplier_code,
+         count(v.id), coalesce(sum(v.total_amount), 0)
+    from public.suppliers s
+    left join public.pending_invoices_view v on v.supplier_id = s.id
+   where v_search is null
+      or s.legal_name ilike v_like
+      or s.trade_name ilike v_like
+      -- Só busca no CNPJ quando o texto tem algum número.
+      or (v_code ~ '[0-9]' and s.cnpj like '%' || v_code || '%')
+   group by s.id
+   order by count(v.id) desc, s.legal_name, s.id
+   limit 500;
+end;
+$$;
+
+revoke execute on function public.get_dashboard_summary() from public, anon;
+revoke execute on function public.get_suppliers_summary(text) from public, anon;
+grant execute on function public.get_dashboard_summary() to authenticated;
+grant execute on function public.get_suppliers_summary(text) to authenticated;

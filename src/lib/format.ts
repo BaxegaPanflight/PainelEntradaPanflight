@@ -6,6 +6,10 @@ const currencyFormat = new Intl.NumberFormat("pt-BR", { style: "currency", curre
 const unitPriceFormat = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 6 })
 const numberFormat = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 })
 
+const isoDateFormat = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE })
+
+/** Dia de hoje em Brasília, como AAAA-MM-DD. */
+export const todayIso = () => isoDateFormat.format(new Date())
 export const formatDate = (iso: string) => dateFormat.format(new Date(iso))
 export const formatDateTime = (iso: string) => dateTimeFormat.format(new Date(iso))
 export const formatCurrency = (value: number) => currencyFormat.format(value)

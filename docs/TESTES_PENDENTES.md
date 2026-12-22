@@ -26,6 +26,11 @@ Marque com `[x]` ao concluir.
 - [ ] Comparar itens, impostos e totais de uma nota real com o DANFE.
 - [ ] Clicar em **Baixar XML** e abrir o arquivo baixado.
 
+## Recebimento, Resumo e Fornecedores
+- [ ] Com a equipe de recebimento: abrir uma nota real no tablet e conferir itens e quantidades com a mercadoria.
+- [ ] Conferir os quatro números do Resumo com a lista de notas pendentes.
+- [ ] Buscar um fornecedor real por nome e por CNPJ.
+
 ## Limpeza
 - [ ] Apagar os 9 arquivos fictícios do teste de 22/12/2026: Supabase > Storage > `nfe-xml`, pastas `nfe`, `events` e `rejected`.
   Fazer isso **antes** de importar notas reais, porque elas usam as mesmas pastas.
