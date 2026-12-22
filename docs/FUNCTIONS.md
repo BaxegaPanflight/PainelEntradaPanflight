@@ -379,7 +379,8 @@ Todas as funções desta seção são **SECURITY DEFINER** e **STABLE**, com `se
   - `total_count` (via window function).
 - **Regras:**
   - Consulta `pending_invoices_view` (`entry_status = 'pending_entry'` e não cancelada).
-  - `p_search` usa ILIKE em número, chave, nome do fornecedor (índice trigram) e pedido.
+  - `p_search` usa ILIKE em número, pedido, razão social e nome fantasia. Chave de acesso e CNPJ entram na busca a partir de 8 caracteres, com ou sem pontuação, para um número curto não casar por acaso.
+  - `p_date_from` e `p_date_to` são dias no horário de Brasília, ambos inclusive.
   - Ordena por `issue_date desc`.
   - Exige `is_active_user()`.
 - **Dispara:** chamada HTTP via `supabase.rpc`.

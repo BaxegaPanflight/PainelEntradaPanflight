@@ -871,3 +871,64 @@ revoke execute on function public.apply_cancellation_event() from public, anon, 
 revoke execute on function public.log_xml_import(uuid, text, text, public.import_status, public.document_kind, text, text, uuid, text) from public, anon, authenticated;
 grant execute on function public.ingest_invoice_payload(jsonb, uuid) to service_role;
 grant execute on function public.log_xml_import(uuid, text, text, public.import_status, public.document_kind, text, text, uuid, text) to service_role;
+
+-- --------------------------------------------------------------------
+-- 17. Lista de notas pendentes e tempo real
+-- --------------------------------------------------------------------
+create or replace function public.get_pending_invoices(
+  p_search text default null, p_supplier_id uuid default null,
+  p_date_from date default null, p_date_to date default null,
+  p_purchase_order_status public.validation_status default null,
+  p_supplier_status public.validation_status default null,
+  p_taxes_status public.validation_status default null,
+  p_arrival_status public.validation_status default null,
+  p_limit int default 50, p_offset int default 0)
+returns table (
+  id uuid, access_key text, invoice_number text, series text, issue_date timestamptz, total_amount numeric,
+  supplier_id uuid, supplier_name text, supplier_cnpj text, purchase_order_number text,
+  supplier_status public.validation_status, purchase_order_status public.validation_status,
+  taxes_status public.validation_status, arrival_status public.validation_status, total_count bigint)
+language plpgsql stable
+set search_path = ''
+as $$
+declare
+  v_search text := nullif(trim(p_search), '');
+  -- %, _ e \ digitados pelo usuário são texto comum.
+  v_like text := '%' || regexp_replace(v_search, '([\\%_])', '\\\1', 'g') || '%';
+  v_code text := upper(regexp_replace(v_search, '[^0-9A-Za-z]', '', 'g'));
+begin
+  if not public.is_active_user() then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+
+  return query
+  select v.id, v.access_key::text, v.invoice_number, v.series, v.issue_date, v.total_amount,
+         v.supplier_id, v.supplier_legal_name, v.supplier_cnpj::text, v.purchase_order_number::text,
+         v.supplier_status, v.purchase_order_status, v.taxes_status, v.arrival_status,
+         count(*) over ()
+    from public.pending_invoices_view v
+   where (v_search is null
+          or v.invoice_number ilike v_like
+          or v.purchase_order_number ilike v_like
+          or v.supplier_legal_name ilike v_like
+          or v.supplier_trade_name ilike v_like
+          -- Chave e CNPJ só a partir de 8 caracteres: um número curto casaria por acaso.
+          or (length(v_code) >= 8 and (v.access_key like '%' || v_code || '%' or v.supplier_cnpj like '%' || v_code || '%')))
+     and (p_supplier_id is null or v.supplier_id = p_supplier_id)
+     and (p_date_from is null or v.issue_date >= p_date_from::timestamp at time zone 'America/Sao_Paulo')
+     and (p_date_to is null or v.issue_date < (p_date_to + 1)::timestamp at time zone 'America/Sao_Paulo')
+     and (p_purchase_order_status is null or v.purchase_order_status = p_purchase_order_status)
+     and (p_supplier_status is null or v.supplier_status = p_supplier_status)
+     and (p_taxes_status is null or v.taxes_status = p_taxes_status)
+     and (p_arrival_status is null or v.arrival_status = p_arrival_status)
+   order by v.issue_date desc, v.id
+   limit least(greatest(coalesce(p_limit, 50), 1), 200)
+  offset greatest(coalesce(p_offset, 0), 0);
+end;
+$$;
+
+revoke execute on function public.get_pending_invoices(text, uuid, date, date, public.validation_status, public.validation_status, public.validation_status, public.validation_status, int, int) from public, anon;
+grant execute on function public.get_pending_invoices(text, uuid, date, date, public.validation_status, public.validation_status, public.validation_status, public.validation_status, int, int) to authenticated;
+
+-- O Realtime respeita a RLS: cada pessoa só recebe o que pode ler.
+alter publication supabase_realtime add table public.invoices, public.xml_import_batches;

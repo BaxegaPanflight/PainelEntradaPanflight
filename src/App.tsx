@@ -7,6 +7,7 @@ import AcceptInvitePage from "@/pages/AcceptInvitePage"
 import ComingSoonPage from "@/pages/ComingSoonPage"
 import LoginPage from "@/pages/LoginPage"
 import MyAccountPage from "@/pages/MyAccountPage"
+import PendingInvoicesPage from "@/pages/PendingInvoicesPage"
 import AgentsPage from "@/pages/admin/AgentsPage"
 import SettingsPage from "@/pages/admin/SettingsPage"
 import UsersPage from "@/pages/admin/UsersPage"
@@ -33,7 +34,7 @@ export default function App() {
 
           <Route element={<RequireAuth />}>
             <Route element={<AppLayout />}>
-              <Route path="/notas-pendentes" element={<ComingSoonPage title="Notas pendentes" />} />
+              <Route path="/notas-pendentes" element={<PendingInvoicesPage />} />
               <Route path="/notas-pendentes/:id" element={<ComingSoonPage title="Detalhe da nota" />} />
               <Route path="/recebimento" element={<ComingSoonPage title="Recebimento" />} />
               <Route path="/resumo" element={<ComingSoonPage title="Resumo" />} />
