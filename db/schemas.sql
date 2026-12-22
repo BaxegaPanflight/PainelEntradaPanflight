@@ -739,3 +739,135 @@ $$;
 revoke execute on function public.is_valid_cnpj(text) from public, anon, authenticated;
 revoke execute on function public.update_company_settings(text, text, text, text, int) from public, anon;
 grant execute on function public.update_company_settings(text, text, text, text, int) to authenticated;
+
+-- --------------------------------------------------------------------
+-- 16. Importação dos XMLs (agent-ingest-xml)
+-- --------------------------------------------------------------------
+
+-- Desde julho/2026 a raiz do CNPJ pode ter letras, e a chave de acesso acompanha.
+alter table public.invoices drop constraint invoices_access_key_check;
+alter table public.invoices add constraint invoices_access_key_check
+  check (access_key ~ '^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$');
+
+-- Grava fornecedor, nota, itens, impostos e validação do pedido numa transação só.
+create or replace function public.ingest_invoice_payload(p_payload jsonb, p_agent_id uuid)
+returns table (status text, invoice_id uuid)
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_supplier jsonb := p_payload -> 'supplier';
+  v_key text := p_payload ->> 'access_key';
+  v_order text := p_payload ->> 'purchase_order_number';
+  v_order_status public.validation_status := case when v_order is null then 'not_ok' else 'ok' end;
+  v_supplier_id uuid;
+  v_invoice_id uuid;
+begin
+  insert into public.suppliers as s (cnpj, legal_name, trade_name, state_registration, city, state)
+  values (v_supplier ->> 'cnpj', v_supplier ->> 'legal_name', v_supplier ->> 'trade_name',
+          v_supplier ->> 'state_registration', v_supplier ->> 'city', v_supplier ->> 'state')
+  on conflict (cnpj) do update
+    set legal_name = excluded.legal_name,
+        trade_name = coalesce(excluded.trade_name, s.trade_name),
+        state_registration = coalesce(excluded.state_registration, s.state_registration),
+        city = coalesce(excluded.city, s.city),
+        state = coalesce(excluded.state, s.state)
+  returning s.id into v_supplier_id;
+
+  insert into public.invoices as i (
+    access_key, invoice_number, series, model, issue_date, supplier_id, recipient_cnpj, operation_nature,
+    total_products, total_freight, total_discount, total_amount, additional_info,
+    purchase_order_number, purchase_order_raw_match, purchase_order_status, is_cancelled, xml_storage_path)
+  values (
+    v_key, p_payload ->> 'invoice_number', p_payload ->> 'series', p_payload ->> 'model',
+    (p_payload ->> 'issue_date')::timestamptz, v_supplier_id, p_payload ->> 'recipient_cnpj',
+    p_payload ->> 'operation_nature', (p_payload ->> 'total_products')::numeric,
+    coalesce((p_payload ->> 'total_freight')::numeric, 0), coalesce((p_payload ->> 'total_discount')::numeric, 0),
+    (p_payload ->> 'total_amount')::numeric, p_payload ->> 'additional_info',
+    v_order, p_payload ->> 'purchase_order_raw_match', v_order_status,
+    exists (select 1 from public.invoice_events e where e.access_key = v_key and e.event_type = '110111'),
+    p_payload ->> 'xml_storage_path')
+  on conflict (access_key) do nothing
+  returning i.id into v_invoice_id;
+
+  if v_invoice_id is null then
+    return query select 'duplicate'::text, i.id from public.invoices i where i.access_key = v_key;
+    return;
+  end if;
+
+  insert into public.invoice_items (
+    invoice_id, item_number, product_code, description, ncm, cfop, unit, quantity, unit_price, total_price,
+    item_additional_info, item_purchase_order_ref)
+  select v_invoice_id, x.item_number, x.product_code, x.description, x.ncm, x.cfop, x.unit, x.quantity,
+         x.unit_price, x.total_price, x.item_additional_info, x.item_purchase_order_ref
+    from jsonb_to_recordset(p_payload -> 'items') as x (
+      item_number int, product_code text, description text, ncm text, cfop text, unit text, quantity numeric,
+      unit_price numeric, total_price numeric, item_additional_info text, item_purchase_order_ref text);
+
+  insert into public.invoice_taxes (invoice_id, invoice_item_id, tax_type, tax_base, tax_rate, tax_amount, cst)
+  select v_invoice_id, it.id, x.tax_type, x.tax_base, x.tax_rate, x.tax_amount, x.cst
+    from jsonb_to_recordset(p_payload -> 'taxes') as x (
+      item_number int, tax_type text, tax_base numeric, tax_rate numeric, tax_amount numeric, cst text)
+    left join public.invoice_items it on it.invoice_id = v_invoice_id and it.item_number = x.item_number;
+
+  insert into public.invoice_validations (invoice_id, validation_type, status, source, details, agent_id)
+  values (v_invoice_id, 'purchase_order', v_order_status, 'xml_regex',
+          jsonb_strip_nulls(jsonb_build_object('match', p_payload ->> 'purchase_order_raw_match',
+                                               'regex', p_payload ->> 'purchase_order_regex')),
+          p_agent_id);
+
+  -- Eventos que chegaram antes da nota passam a apontar para ela.
+  update public.invoice_events e set invoice_id = v_invoice_id
+   where e.access_key = v_key and e.invoice_id is null;
+
+  return query select 'imported'::text, v_invoice_id;
+end;
+$$;
+
+-- Evento gravado: vincula à nota e, se for cancelamento, tira a nota dos pendentes.
+create or replace function public.apply_cancellation_event()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  update public.invoice_events e set invoice_id = i.id
+    from public.invoices i
+   where e.id = new.id and e.invoice_id is null and i.access_key = new.access_key;
+  if new.event_type = '110111' then
+    update public.invoices set is_cancelled = true where access_key = new.access_key;
+  end if;
+  return null;
+end;
+$$;
+
+create trigger trg_invoice_events_apply_cancellation
+  after insert on public.invoice_events
+  for each row execute function public.apply_cancellation_event();
+
+-- Registra o resultado do arquivo e soma no contador do lote.
+create or replace function public.log_xml_import(
+  p_batch_id uuid, p_file_name text, p_file_hash text, p_status public.import_status,
+  p_document_kind public.document_kind default null, p_access_key text default null, p_reason text default null,
+  p_invoice_id uuid default null, p_storage_path text default null)
+returns void
+language sql
+set search_path = ''
+as $$
+  insert into public.xml_import_logs
+    (batch_id, file_name, file_hash, access_key, document_kind, status, reason, invoice_id, storage_path)
+  values (p_batch_id, p_file_name, p_file_hash, p_access_key, p_document_kind, p_status, p_reason, p_invoice_id, p_storage_path);
+
+  update public.xml_import_batches
+     set files_imported = files_imported + (p_status = 'imported')::int,
+         files_duplicated = files_duplicated + (p_status = 'duplicate')::int,
+         files_rejected = files_rejected + (p_status = 'rejected')::int,
+         files_error = files_error + (p_status = 'error')::int
+   where id = p_batch_id;
+$$;
+
+revoke execute on function public.ingest_invoice_payload(jsonb, uuid) from public, anon, authenticated;
+revoke execute on function public.apply_cancellation_event() from public, anon, authenticated;
+revoke execute on function public.log_xml_import(uuid, text, text, public.import_status, public.document_kind, text, text, uuid, text) from public, anon, authenticated;
+grant execute on function public.ingest_invoice_payload(jsonb, uuid) to service_role;
+grant execute on function public.log_xml_import(uuid, text, text, public.import_status, public.document_kind, text, text, uuid, text) to service_role;

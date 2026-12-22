@@ -120,7 +120,7 @@ Se a chave estiver ausente ou não for encontrada, a function responde `401 { er
    - `procEventoNFe` com `tpEvento = 110111` → `cancellation_event`;
    - `tpEvento = 110110` → `correction_event`;
    - qualquer outro → `other`, com resultado `rejected` e motivo "Não é NF-e".
-5. **Escopo do CNPJ.** Se `dest/CNPJ` ≠ `company_settings.company_cnpj`, o resultado é `rejected` com motivo "Destinatário diferente do CNPJ da empresa". Isso cumpre a regra *"somente XMLs emitidos para o CNPJ da empresa entram no painel"*.
+5. **Escopo do CNPJ.** Se `dest/CNPJ` ≠ `company_settings.company_cnpj`, o resultado é `rejected` com motivo "Destinatário diferente do CNPJ da empresa". Isso cumpre a regra *"somente XMLs emitidos para o CNPJ da empresa entram no painel"*. NF-e com protocolo diferente de `cStat` 100 ou 150 também é `rejected` (não autorizada).
 6. **Duplicidade por chave.** Se `access_key` (atributo `infNFe/@Id` sem o prefixo `NFe`) já existe em `invoices`, o resultado é `duplicate`. Cumpre a regra *"a mesma nota só aparece uma vez"*.
 7. **Fornecedor.** Faz upsert em `suppliers` por `emit/CNPJ`, com `xNome`, `xFant`, `IE`, `xMun` e `UF`.
 8. **Cabeçalho da nota.** Insere em `invoices`:
@@ -140,12 +140,17 @@ Se a chave estiver ausente ou não for encontrada, a function responde `401 { er
 13. **Log e contadores.** Insere em `xml_import_logs` e incrementa o contador do batch correspondente.
 
 **Eventos:**
+- Só entram eventos registrados pela SEFAZ (`cStat` 135, 136 ou 155); os demais são `rejected`.
 - Os eventos são gravados em `invoice_events` (ON CONFLICT DO NOTHING), e o arquivo vai para `events/{access_key}_{tpEvento}_{seq}.xml`.
 - Um `cancellation_event` define `invoices.is_cancelled = true`, o que tira a nota da `pending_invoices_view`.
 - Se o evento chegar antes da nota, a nota é marcada como cancelada no passo 8, pela consulta em `invoice_events`.
 - Os eventos são registrados no log com status `imported`, mas não aparecem como pendentes.
 
-**Transação:** os passos 7 a 11 rodam numa única RPC interna, `ingest_invoice_payload`, para garantir atomicidade.
+**Transação:** os passos 7 a 11 rodam numa única RPC interna, `ingest_invoice_payload`, para garantir atomicidade. O passo 12 (upload) acontece antes dela, e o passo 13 usa a RPC `log_xml_import`.
+
+**Chave de acesso:** 44 posições. Desde julho/2026, as 12 posições da raiz e ordem do CNPJ podem ter letras.
+
+**Testes:** `npx deno test --no-lock --node-modules-dir=none supabase/tests`.
 
 ---
 
@@ -489,7 +494,7 @@ Todas as funções desta seção são **SECURITY DEFINER** e **STABLE**, com `se
 
 ### `ingest_invoice_payload(p_payload jsonb, p_agent_id uuid)` [EXTENSÃO]
 
-- **Tipo:** RPC interna, SECURITY DEFINER. O `EXECUTE` é revogado de `anon`/`authenticated` e concedido só ao `service_role`.
+- **Tipo:** RPC interna. O `EXECUTE` é revogado de `anon`/`authenticated` e concedido só ao `service_role`.
 - **Propósito:** gravar de forma atômica fornecedor, nota, itens, impostos e a validação de pedido a partir do JSON já parseado por `agent-ingest-xml`.
 - **Regras:**
   - `ON CONFLICT (access_key) DO NOTHING`, retornando `duplicate` em caso de conflito.

@@ -1,0 +1,23 @@
+# Testes pendentes (a fazer com dados reais)
+
+O desenvolvimento seguiu com dados fictícios. Os itens abaixo dependem da empresa e precisam ser feitos antes da entrada em produção.
+Marque com `[x]` ao concluir.
+
+## Cadastro e acesso
+- [ ] Salvar CNPJ, razão social e pasta dos XMLs em **Configurações**.
+- [ ] Colar o texto de uma nota real no teste do pedido de compra e conferir se o número é encontrado.
+- [ ] Criar o primeiro agente em **Agentes** e guardar a chave (aparece uma única vez).
+- [ ] Desativar e reativar o agente pelo painel.
+- [ ] Entrar com um usuário que não é administrador e confirmar que o menu Admin não aparece.
+
+## Importação dos XMLs
+- [ ] Nota comum, com pedido de compra: conferir fornecedor, itens, impostos e total com o DANFE.
+- [ ] Nota sem pedido de compra: deve entrar com o pedido "não ok".
+- [ ] Nota cancelada (nota e evento): não deve aparecer entre as pendentes.
+- [ ] Nota emitida para outro CNPJ: deve ser rejeitada.
+- [ ] Mesmo arquivo enviado duas vezes: deve aparecer uma vez só.
+- [ ] Varredura completa da pasta real, com o agente instalado.
+
+## Limpeza
+- [ ] Apagar os 9 arquivos fictícios do teste de 22/12/2026: Supabase > Storage > `nfe-xml`, pastas `nfe`, `events` e `rejected`.
+  Fazer isso **antes** de importar notas reais, porque elas usam as mesmas pastas.
