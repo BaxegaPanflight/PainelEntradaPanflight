@@ -17,3 +17,11 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 }
 
 export const DEACTIVATED_MESSAGE = "Conta desativada, procure o TI"
+
+/** Linha devolvida pela RPC list_panel_users (somente admin). */
+export interface PanelUser extends Profile {
+  created_at: string
+  invite_pending: boolean
+}
+
+export const DEPARTMENTS = ["Compras", "Fiscal", "Financeiro", "Recebimento", "Outros"]

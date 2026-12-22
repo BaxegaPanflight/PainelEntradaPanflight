@@ -546,3 +546,33 @@ grant execute on function public.current_user_role() to authenticated;
 grant execute on function public.is_active_user() to authenticated;
 grant execute on function public.is_admin() to authenticated;
 grant execute on function public.can_enter_invoice() to authenticated;
+
+-- --------------------------------------------------------------------
+-- 13. RPC list_panel_users (tela /admin/usuarios)
+-- --------------------------------------------------------------------
+-- invite_pending vem de auth.users (sem senha definida), que o frontend não lê.
+create or replace function public.list_panel_users()
+returns table (
+  id uuid, full_name text, email text, department text,
+  role public.user_role, is_active boolean, created_at timestamptz, invite_pending boolean
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  return query
+    select p.id, p.full_name, p.email, p.department, p.role, p.is_active, p.created_at,
+           coalesce(u.encrypted_password, '') = ''
+      from public.profiles p
+      join auth.users u on u.id = p.id
+     order by p.full_name;
+end;
+$$;
+
+revoke execute on function public.list_panel_users() from public, anon;
+grant execute on function public.list_panel_users() to authenticated;

@@ -461,6 +461,15 @@ Todas as funções desta seção são **SECURITY DEFINER** e **STABLE**, com `se
 
 ---
 
+### `list_panel_users()`
+
+- **Tipo:** RPC, SECURITY DEFINER.
+- **Propósito:** listar os usuários na página `/admin/usuarios`.
+- **Regras:** exige `is_admin()`. `invite_pending` é `true` para quem ainda não definiu a senha.
+- **Dispara:** RPC.
+
+---
+
 ### `enter_invoice(p_invoice_id uuid)` (fase futura)
 
 - **Tipo:** RPC, SECURITY DEFINER.
