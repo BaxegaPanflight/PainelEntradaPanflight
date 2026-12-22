@@ -576,3 +576,84 @@ $$;
 
 revoke execute on function public.list_panel_users() from public, anon;
 grant execute on function public.list_panel_users() to authenticated;
+
+-- --------------------------------------------------------------------
+-- 14. RPCs das functions do agente (só service role)
+-- --------------------------------------------------------------------
+
+-- Fecha o lote recalculando os contadores a partir de xml_import_logs.
+-- Não devolve linha se o lote não existir ou for de outro agente.
+create or replace function public.finish_import_batch(p_batch_id uuid, p_agent_id uuid, p_files_found int default null)
+returns table (batch_id uuid, files_imported int, files_duplicated int, files_rejected int, files_error int)
+language sql
+set search_path = ''
+as $$
+  update public.xml_import_batches b
+     set finished_at = coalesce(b.finished_at, now()),
+         files_found = coalesce(p_files_found, b.files_found),
+         files_imported = c.imported,
+         files_duplicated = c.duplicated,
+         files_rejected = c.rejected,
+         files_error = c.error
+    from (select count(*) filter (where l.status = 'imported')::int as imported,
+                 count(*) filter (where l.status = 'duplicate')::int as duplicated,
+                 count(*) filter (where l.status = 'rejected')::int as rejected,
+                 count(*) filter (where l.status = 'error')::int as error
+            from public.xml_import_logs l
+           where l.batch_id = p_batch_id) c
+   where b.id = p_batch_id and b.agent_id = p_agent_id
+  returning b.id, b.files_imported, b.files_duplicated, b.files_rejected, b.files_error;
+$$;
+
+-- Abre um lote; antes, fecha os do mesmo agente abertos há mais de 1 hora.
+create or replace function public.start_import_batch(p_agent_id uuid, p_files_found int)
+returns table (batch_id uuid, started_at timestamptz)
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform public.finish_import_batch(b.id, p_agent_id)
+     from public.xml_import_batches b
+    where b.agent_id = p_agent_id and b.finished_at is null and b.started_at < now() - interval '1 hour';
+
+  return query
+    insert into public.xml_import_batches as n (agent_id, files_found)
+    values (p_agent_id, p_files_found)
+    returning n.id, n.started_at;
+end;
+$$;
+
+-- Conhecido = importado, duplicado ou rejeitado. Arquivo com erro pode ser reenviado.
+create or replace function public.known_file_hashes(p_hashes text[])
+returns text[]
+language sql stable
+set search_path = ''
+as $$
+  select coalesce(array_agg(distinct l.file_hash::text), '{}')
+    from public.xml_import_logs l
+   where l.file_hash = any (p_hashes::varchar[]) and l.status in ('imported', 'duplicate', 'rejected');
+$$;
+
+create or replace function public.known_file_hashes_page(p_cursor text, p_limit int)
+returns text[]
+language sql stable
+set search_path = ''
+as $$
+  select coalesce(array_agg(h.file_hash order by h.file_hash), '{}')
+    from (select distinct l.file_hash::text collate "C" as file_hash
+            from public.xml_import_logs l
+           where l.status in ('imported', 'duplicate', 'rejected')
+             and l.created_at > now() - interval '365 days'
+             and l.file_hash::text collate "C" > p_cursor
+           order by 1
+           limit p_limit) h;
+$$;
+
+revoke execute on function public.finish_import_batch(uuid, uuid, int) from public, anon, authenticated;
+revoke execute on function public.start_import_batch(uuid, int) from public, anon, authenticated;
+revoke execute on function public.known_file_hashes(text[]) from public, anon, authenticated;
+revoke execute on function public.known_file_hashes_page(text, int) from public, anon, authenticated;
+grant execute on function public.finish_import_batch(uuid, uuid, int) to service_role;
+grant execute on function public.start_import_batch(uuid, int) to service_role;
+grant execute on function public.known_file_hashes(text[]) to service_role;
+grant execute on function public.known_file_hashes_page(text, int) to service_role;

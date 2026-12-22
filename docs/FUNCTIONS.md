@@ -21,6 +21,8 @@ Todas as functions `agent-*` começam pelo mesmo passo:
 
 Se a chave estiver ausente ou não for encontrada, a function responde `401 { error: 'invalid_agent' }`.
 
+**Publicação:** as functions `agent-*` não usam JWT; publique com `--no-verify-jwt`. As `admin-*` mantêm a verificação de JWT ligada.
+
 ---
 
 ### `agent-heartbeat`
