@@ -657,3 +657,85 @@ grant execute on function public.finish_import_batch(uuid, uuid, int) to service
 grant execute on function public.start_import_batch(uuid, int) to service_role;
 grant execute on function public.known_file_hashes(text[]) to service_role;
 grant execute on function public.known_file_hashes_page(text, int) to service_role;
+
+-- --------------------------------------------------------------------
+-- 15. RPC update_company_settings (tela /admin/configuracoes)
+-- --------------------------------------------------------------------
+create or replace function public.is_valid_cnpj(p_cnpj text)
+returns boolean
+language sql immutable
+set search_path = ''
+as $$
+  select case when p_cnpj ~ '^[0-9]{14}$' and p_cnpj !~ '^(.)\1{13}$' then (
+    select bool_and(
+      substr(p_cnpj, n.len + 1, 1)::int = case when d.rest < 2 then 0 else 11 - d.rest end)
+      from (values (12), (13)) as n(len)
+     cross join lateral (
+       select sum(substr(p_cnpj, i, 1)::int * ((n.len - i) % 8 + 2)) % 11 as rest
+         from generate_series(1, n.len) i) d
+  ) else false end;
+$$;
+
+-- O primeiro salvamento cria a linha única; os seguintes atualizam.
+create or replace function public.update_company_settings(
+  p_company_cnpj text, p_company_name text, p_watched_folder_path text,
+  p_purchase_order_regex text, p_agent_poll_interval_seconds int)
+returns public.company_settings
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_old public.company_settings;
+  v_new public.company_settings;
+begin
+  if not public.is_admin() then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  if not coalesce(public.is_valid_cnpj(p_company_cnpj), false) then
+    raise exception 'invalid_cnpj' using errcode = '22023';
+  end if;
+  if coalesce(trim(p_company_name), '') = '' then
+    raise exception 'invalid_company_name' using errcode = '22023';
+  end if;
+  if coalesce(trim(p_watched_folder_path), '') = '' then
+    raise exception 'invalid_folder' using errcode = '22023';
+  end if;
+  if p_agent_poll_interval_seconds is null or p_agent_poll_interval_seconds not between 30 and 3600 then
+    raise exception 'invalid_interval' using errcode = '22023';
+  end if;
+  -- "regex|" sempre casa com ''. Com grupo de captura o 1o elemento é nulo; sem grupo, é ''.
+  begin
+    if coalesce(p_purchase_order_regex, '') = ''
+       or (regexp_match('', p_purchase_order_regex || '|'))[1] is not null then
+      raise exception 'invalid_regex' using errcode = '22023';
+    end if;
+  exception when invalid_regular_expression then
+    raise exception 'invalid_regex' using errcode = '22023';
+  end;
+
+  select * into v_old from public.company_settings for update;
+
+  insert into public.company_settings as s
+    (company_cnpj, company_name, watched_folder_path, purchase_order_regex, agent_poll_interval_seconds)
+  values (p_company_cnpj, trim(p_company_name), trim(p_watched_folder_path),
+          p_purchase_order_regex, p_agent_poll_interval_seconds)
+  on conflict ((true)) do update
+    set company_cnpj = excluded.company_cnpj,
+        company_name = excluded.company_name,
+        watched_folder_path = excluded.watched_folder_path,
+        purchase_order_regex = excluded.purchase_order_regex,
+        agent_poll_interval_seconds = excluded.agent_poll_interval_seconds
+  returning * into v_new;
+
+  insert into public.audit_logs (actor_id, action, entity, entity_id, payload)
+  values (auth.uid(), 'settings_updated', 'company_settings', v_new.id,
+          jsonb_build_object('before', case when v_old.id is null then null else to_jsonb(v_old) end,
+                             'after', to_jsonb(v_new)));
+  return v_new;
+end;
+$$;
+
+revoke execute on function public.is_valid_cnpj(text) from public, anon, authenticated;
+revoke execute on function public.update_company_settings(text, text, text, text, int) from public, anon;
+grant execute on function public.update_company_settings(text, text, text, text, int) to authenticated;

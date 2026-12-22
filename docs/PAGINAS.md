@@ -232,10 +232,10 @@ Legenda de badges usada em todo o painel: **verde = OK**, **vermelho = Não OK**
   - Botão "Salvar", via RPC `update_company_settings` (grava em `audit_logs`).
   - Após alterar a regex, aviso sugerindo "Reprocessar notas" com `reprocess-invoice-xml`.
 - **Estados:**
-  - Vazio: se não houver registro seed, aviso "Configuração inicial ausente, contate o TI" (não deve ocorrer).
+  - Vazio: sem cadastro da empresa, aviso para preencher os dados; o primeiro salvamento cria o registro.
   - Carregando: skeleton dos formulários; ao salvar, botão com spinner.
   - Erro:
-    - Validação de campo: CNPJ inválido, regex inválida, intervalo menor que 10s.
+    - Validação de campo: CNPJ inválido, regex inválida, intervalo fora de 30 a 3600 s.
     - Falha ao salvar: toast de erro.
 - **Permissões:** somente `admin`.
 

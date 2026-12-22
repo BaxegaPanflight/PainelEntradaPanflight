@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from "react"
-import { FunctionsHttpError } from "@supabase/supabase-js"
 import { Loader2Icon } from "lucide-react"
 import { toast } from "sonner"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -8,20 +7,11 @@ import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NativeSelect } from "@/components/ui/native-select"
+import { functionErrorMessage } from "@/lib/functions"
 import { supabase } from "@/lib/supabase"
 import { DEPARTMENTS, ROLE_LABELS, type UserRole } from "@/lib/types"
 
 const GENERIC_ERROR = "Não foi possível enviar o convite. Tente novamente"
-
-async function inviteErrorMessage(error: unknown): Promise<string> {
-  if (!(error instanceof FunctionsHttpError)) return GENERIC_ERROR
-  try {
-    const body = (await error.context.json()) as { message?: string }
-    return body.message ?? GENERIC_ERROR
-  } catch {
-    return GENERIC_ERROR
-  }
-}
 
 function InviteForm({ onDone, onSending }: { onDone: () => void; onSending: (v: boolean) => void }) {
   const [email, setEmail] = useState("")
@@ -39,7 +29,7 @@ function InviteForm({ onDone, onSending }: { onDone: () => void; onSending: (v: 
     const { error: err } = await supabase.functions.invoke("admin-invite-user", {
       body: { email: email.trim(), full_name: fullName.trim(), department, role },
     })
-    const message = err ? await inviteErrorMessage(err) : null
+    const message = err ? await functionErrorMessage(err, GENERIC_ERROR) : null
     setSending(false)
     onSending(false)
     if (message) {

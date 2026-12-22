@@ -7,6 +7,8 @@ import AcceptInvitePage from "@/pages/AcceptInvitePage"
 import ComingSoonPage from "@/pages/ComingSoonPage"
 import LoginPage from "@/pages/LoginPage"
 import MyAccountPage from "@/pages/MyAccountPage"
+import AgentsPage from "@/pages/admin/AgentsPage"
+import SettingsPage from "@/pages/admin/SettingsPage"
 import UsersPage from "@/pages/admin/UsersPage"
 
 // Convites enviados pelo painel do Supabase voltam para a Site URL (raiz),
@@ -41,8 +43,8 @@ export default function App() {
               <Route element={<RequireAdmin />}>
                 <Route path="/admin/importacoes" element={<ComingSoonPage title="Importações" />} />
                 <Route path="/admin/usuarios" element={<UsersPage />} />
-                <Route path="/admin/agentes" element={<ComingSoonPage title="Agentes" />} />
-                <Route path="/admin/configuracoes" element={<ComingSoonPage title="Configurações" />} />
+                <Route path="/admin/agentes" element={<AgentsPage />} />
+                <Route path="/admin/configuracoes" element={<SettingsPage />} />
               </Route>
             </Route>
           </Route>
@@ -50,7 +52,7 @@ export default function App() {
           <Route path="*" element={<FallbackRedirect />} />
         </Routes>
       </BrowserRouter>
-      <Toaster position="bottom-right" richColors />
+      <Toaster position="bottom-center" richColors />
     </AuthProvider>
   )
 }
