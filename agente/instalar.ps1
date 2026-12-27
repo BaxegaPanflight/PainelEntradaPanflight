@@ -18,6 +18,22 @@ function Invoke-Native([string]$Descricao, [scriptblock]$Comando) {
     if ($LASTEXITCODE -ne 0) { throw "Falha ao $Descricao (código $LASTEXITCODE). $saida" }
 }
 
+# Chave digitada ou colada; se não servir, a que estiver copiada. Na janela oculta, Ctrl+V não cola: entra um caractere de controle.
+function Read-AgentKey {
+    $formato = '^nfa_[A-Za-z0-9_-]{43}$'
+    for ($i = 1; $i -le 5; $i++) {
+        $segura = Read-Host 'Copie a chave no painel (Agentes > Novo agente) e aperte Enter aqui' -AsSecureString
+        $ponteiro = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($segura)
+        try { $digitada = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ponteiro).Trim() }
+        finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ponteiro) }
+        if ($digitada -cmatch $formato) { return $digitada }
+        $copiada = "$(Get-Clipboard -Raw -ErrorAction SilentlyContinue)".Trim()
+        if ($copiada -cmatch $formato) { return $copiada }
+        Write-Host 'Não encontrei a chave. Ela começa com nfa_ e tem 47 caracteres. Copie de novo no painel e volte aqui.' -ForegroundColor Yellow
+    }
+    throw 'A chave não foi informada. Execute de novo.'
+}
+
 if (-not $Url -and (Test-Path $ini)) {
     $Url = (Get-Content $ini -Encoding UTF8 | Where-Object { $_ -match '^\s*url\s*=' } | Select-Object -First 1) -replace '^\s*url\s*=\s*', ''
 }
@@ -57,14 +73,9 @@ Invoke-Native 'proteger a pasta de dados' {
 }
 $temChave = Test-Path (Join-Path $dados 'chave.bin')
 if ($TrocarChave -or -not $temChave -or $PSBoundParameters.ContainsKey('Url')) {
-    $segura = Read-Host 'Cole a chave do agente (tela Agentes > Novo agente)' -AsSecureString
-    $ponteiro = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($segura)
-    try {
-        $OutputEncoding = [Text.Encoding]::ASCII
-        [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ponteiro) | & $exe --configurar $Url
-        if ($LASTEXITCODE -ne 0) { throw 'A configuração não foi salva. Execute de novo.' }
-    }
-    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ponteiro) }
+    $OutputEncoding = [Text.Encoding]::ASCII
+    Read-AgentKey | & $exe --configurar $Url
+    if ($LASTEXITCODE -ne 0) { throw 'A configuração não foi salva. Execute de novo.' }
 }
 
 Write-Host '4/4 Iniciando...'

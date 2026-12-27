@@ -15,7 +15,7 @@ Serviço do Windows que lê a pasta dos XMLs e envia as notas novas ao painel. E
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\instalar.ps1 -Url https://xxxx.supabase.co/functions/v1
    ```
-4. Cole a chave quando for pedida.
+4. Quando a chave for pedida, copie-a no painel e aperte **Enter** na janela: o instalador pega a chave copiada.
 5. Confira se o agente aparece como **Online** na tela **Agentes** e se há uma varredura em **Importações**.
 
 O instalador compila o programa no próprio computador, com o compilador que já vem no Windows. Nada é baixado.
