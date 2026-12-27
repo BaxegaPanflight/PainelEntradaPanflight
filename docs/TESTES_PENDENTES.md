@@ -6,13 +6,13 @@ Marque com `[x]` ao concluir.
 ## Cadastro e acesso
 - [ ] Salvar CNPJ, razão social e pasta dos XMLs em **Configurações**.
 - [ ] Colar o texto de uma nota real no teste do pedido de compra e conferir se o número é encontrado.
-- [ ] Criar o primeiro agente em **Agentes** e guardar a chave (aparece uma única vez).
+- [x] Criar o primeiro agente em **Agentes** e guardar a chave (aparece uma única vez).
 - [ ] Desativar e reativar o agente pelo painel.
 - [ ] Entrar com um usuário que não é administrador e confirmar que o menu Admin não aparece.
 
 ## Instalação do agente
 - [ ] Escolher o computador sempre ligado e dar a ele leitura na pasta dos XMLs.
-- [ ] Rodar `instalar.ps1` (guia em `agente/LEIA-ME.md`) e ver o agente **Online** no painel. A instalação como serviço ainda não foi testada em nenhum computador.
+- [x] Rodar `instalar.ps1` (guia em `agente/LEIA-ME.md`) e ver o agente **Online** no painel. Feito em 27/12/2026 em um computador de teste; repetir no computador definitivo.
 - [ ] Reiniciar o computador e confirmar que o agente volta sozinho.
 - [ ] Desligar a rede por alguns minutos e confirmar que ele retoma os envios.
 - [ ] Parar o serviço por 20 minutos: o menu deve mostrar **Agentes: Offline** e a queda deve aparecer em **Últimas quedas**.
