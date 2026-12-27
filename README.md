@@ -48,7 +48,7 @@ O **Painel de Entrada de Notas Fiscais (XML → ERP)** resolve um problema concr
 6. **Crie as Edge Functions.** Siga `docs/FUNCTIONS.md`, começando por `agent-ingest-xml`.
 7. **Configure o agente local.**
    - Cadastre o agente em `local_agents` e gere a chave (`x-agent-key`).
-   - Configure o `nfe-local-agent` na máquina com acesso à pasta compartilhada.
+   - Instale o `nfe-local-agent` na máquina com acesso à pasta compartilhada, seguindo `agente/LEIA-ME.md`.
    - Importe alguns XMLs reais e valide no painel.
 
 ## Primeiros passos no Claude Code

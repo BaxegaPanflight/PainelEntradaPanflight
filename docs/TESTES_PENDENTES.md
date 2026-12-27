@@ -10,6 +10,12 @@ Marque com `[x]` ao concluir.
 - [ ] Desativar e reativar o agente pelo painel.
 - [ ] Entrar com um usuário que não é administrador e confirmar que o menu Admin não aparece.
 
+## Instalação do agente
+- [ ] Escolher o computador sempre ligado e dar a ele leitura na pasta dos XMLs.
+- [ ] Rodar `instalar.ps1` (guia em `agente/LEIA-ME.md`) e ver o agente **Online** no painel. A instalação como serviço ainda não foi testada em nenhum computador.
+- [ ] Reiniciar o computador e confirmar que o agente volta sozinho.
+- [ ] Desligar a rede por alguns minutos e confirmar que ele retoma os envios.
+
 ## Importação dos XMLs
 - [ ] Nota comum, com pedido de compra: conferir fornecedor, itens, impostos e total com o DANFE.
 - [ ] Nota sem pedido de compra: deve entrar com o pedido "não ok".

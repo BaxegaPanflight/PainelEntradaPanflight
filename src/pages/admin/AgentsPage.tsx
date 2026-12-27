@@ -174,7 +174,7 @@ export default function AgentsPage() {
           <CardTitle>Como configurar o agente</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-2 text-sm text-muted-foreground">
-          <p>Na instalação, informe o endereço abaixo e a chave gerada em “Novo agente”, enviada no cabeçalho x-agent-key.</p>
+          <p>Siga o guia agente/LEIA-ME.md, que acompanha o projeto. O instalador pede o endereço abaixo e a chave gerada em “Novo agente”.</p>
           <code className="overflow-x-auto rounded-md bg-muted px-2.5 py-2 text-xs text-foreground">{FUNCTIONS_URL}</code>
           <p>A pasta e o intervalo de leitura vêm da tela Configurações.</p>
         </CardContent>

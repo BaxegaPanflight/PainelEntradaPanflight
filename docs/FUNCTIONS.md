@@ -66,6 +66,7 @@ Se a chave estiver ausente ou não for encontrada, a function responde `401 { er
 
 **Regras:**
 - Insere o batch com `agent_id` e `files_found` (inteiro ≥ 0).
+- O agente só abre um batch quando há arquivo a enviar, e `files_found` é a quantidade desse lote (até 500).
 - Se o agente ainda tiver um batch aberto (`finished_at IS NULL`) com mais de 1 hora, fecha esse batch automaticamente antes de abrir o novo.
 
 ---

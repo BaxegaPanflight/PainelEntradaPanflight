@@ -347,7 +347,8 @@ Realtime habilitado em `invoices` e `xml_import_batches`. Com vários usuários 
 
 ### Agente local `nfe-local-agent` (fora do Supabase)
 
-- Serviço Windows (Python ou .NET, mantido por você) que roda na rede interna:
+- Código e guia de instalação em `agente/` (C#, .NET Framework 4.8).
+- Serviço Windows (mantido por você) que roda na rede interna:
   1. Lê a pasta compartilhada.
   2. Calcula o SHA-256 de cada arquivo.
   3. Envia os XMLs novos para `agent-ingest-xml`.
