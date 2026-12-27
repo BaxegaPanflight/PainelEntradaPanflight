@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NativeSelect } from "@/components/ui/native-select"
 import { STATUS_LABELS } from "@/lib/types"
-import type { RealtimeStatus } from "@/lib/useInvoiceChanges"
+import type { RealtimeStatus } from "@/lib/useTableChanges"
 import type { PendingInvoicesList } from "@/lib/usePendingInvoices"
 import { cn } from "@/lib/utils"
 

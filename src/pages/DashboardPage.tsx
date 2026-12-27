@@ -4,7 +4,7 @@ import { LoadError, RealtimeIndicator } from "@/components/InvoiceListParts"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatCurrency, formatDateTime, todayIso } from "@/lib/format"
 import { supabase } from "@/lib/supabase"
-import { useInvoiceChanges } from "@/lib/useInvoiceChanges"
+import { useTableChanges } from "@/lib/useTableChanges"
 
 interface Summary {
   pending_count: number
@@ -28,7 +28,7 @@ export default function DashboardPage() {
     void load()
   }, [load])
 
-  const realtime = useInvoiceChanges(() => void load())
+  const realtime = useTableChanges("invoices", () => void load())
 
   const data = summary?.data
   const count = (n: number) => n.toLocaleString("pt-BR")

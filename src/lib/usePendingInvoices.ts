@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import { supabase } from "@/lib/supabase"
 import { STATUS_LABELS, type PendingInvoice } from "@/lib/types"
-import { useInvoiceChanges } from "@/lib/useInvoiceChanges"
+import { useTableChanges } from "@/lib/useTableChanges"
 
 const PAGE_SIZE = 50
 const SEARCH_DELAY_MS = 350
@@ -76,7 +76,7 @@ export function usePendingInvoices() {
     void loadSuppliers()
   }, [loadSuppliers])
 
-  const realtime = useInvoiceChanges((inserted) => {
+  const realtime = useTableChanges("invoices", (inserted) => {
     void load()
     if (inserted === 0) return
     void loadSuppliers()

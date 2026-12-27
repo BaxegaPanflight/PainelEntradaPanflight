@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react"
-import { ArrowLeftIcon, CheckIcon, CopyIcon, DownloadIcon, Loader2Icon } from "lucide-react"
+import { ArrowLeftIcon, CheckIcon, CopyIcon, DownloadIcon, Loader2Icon, RefreshCwIcon } from "lucide-react"
 import { Link, useLocation, useParams } from "react-router-dom"
 import { toast } from "sonner"
+import { useAuth } from "@/auth/AuthProvider"
 import { StatusBadge } from "@/components/StatusBadge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -10,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { formatCurrency, formatDateTime, formatNumber, formatTaxId, formatUnitPrice } from "@/lib/format"
+import { reprocessInvoices } from "@/lib/reprocess"
 import { supabase } from "@/lib/supabase"
 import type { InvoiceDetail, InvoiceTax } from "@/lib/types"
 
@@ -234,7 +236,29 @@ function DownloadButton({ invoice }: { invoice: InvoiceDetail["invoice"] }) {
   )
 }
 
-function Detail({ detail }: { detail: InvoiceDetail }) {
+function ReprocessButton({ invoiceId, onDone }: { invoiceId: string; onDone: () => void }) {
+  const [busy, setBusy] = useState(false)
+  async function run() {
+    setBusy(true)
+    const result = await reprocessInvoices({ ids: [invoiceId] })
+    setBusy(false)
+    if (result.failure || result.errors.length > 0) {
+      toast.error("A nota não foi reprocessada", { description: result.failure ?? result.errors[0].reason })
+      return
+    }
+    toast.success(result.changed ? "Nota reprocessada. O pedido de compra mudou" : "Nota reprocessada. O pedido de compra continua o mesmo")
+    onDone()
+  }
+  return (
+    <Button variant="outline" disabled={busy} onClick={() => void run()}>
+      {busy ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
+      Reprocessar
+    </Button>
+  )
+}
+
+function Detail({ detail, onChanged }: { detail: InvoiceDetail; onChanged: () => void }) {
+  const { profile } = useAuth()
   const { invoice, supplier, items, taxes, validations, events } = detail
   return (
     <>
@@ -246,7 +270,10 @@ function Detail({ detail }: { detail: InvoiceDetail }) {
           </h1>
           <p className="text-sm text-muted-foreground">{supplier.legal_name}</p>
         </div>
-        <DownloadButton invoice={invoice} />
+        <div className="flex flex-wrap gap-2">
+          {profile?.role === "admin" && <ReprocessButton invoiceId={invoice.id} onDone={onChanged} />}
+          <DownloadButton invoice={invoice} />
+        </div>
       </div>
 
       {invoice.is_cancelled && (
@@ -427,7 +454,7 @@ export default function InvoiceDetailPage() {
         </div>
       )}
 
-      {detail && <Detail detail={detail} />}
+      {detail && <Detail detail={detail} onChanged={() => void load()} />}
     </div>
   )
 }

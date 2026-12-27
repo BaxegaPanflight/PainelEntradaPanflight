@@ -749,6 +749,30 @@ alter table public.invoices drop constraint invoices_access_key_check;
 alter table public.invoices add constraint invoices_access_key_check
   check (access_key ~ '^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$');
 
+-- Itens e impostos do XML, usada na importação e no reprocessamento.
+create or replace function public.insert_invoice_lines(p_payload jsonb, p_invoice_id uuid)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  insert into public.invoice_items (
+    invoice_id, item_number, product_code, description, ncm, cfop, unit, quantity, unit_price, total_price,
+    item_additional_info, item_purchase_order_ref)
+  select p_invoice_id, x.item_number, x.product_code, x.description, x.ncm, x.cfop, x.unit, x.quantity,
+         x.unit_price, x.total_price, x.item_additional_info, x.item_purchase_order_ref
+    from jsonb_to_recordset(p_payload -> 'items') as x (
+      item_number int, product_code text, description text, ncm text, cfop text, unit text, quantity numeric,
+      unit_price numeric, total_price numeric, item_additional_info text, item_purchase_order_ref text);
+
+  insert into public.invoice_taxes (invoice_id, invoice_item_id, tax_type, tax_base, tax_rate, tax_amount, cst)
+  select p_invoice_id, it.id, x.tax_type, x.tax_base, x.tax_rate, x.tax_amount, x.cst
+    from jsonb_to_recordset(p_payload -> 'taxes') as x (
+      item_number int, tax_type text, tax_base numeric, tax_rate numeric, tax_amount numeric, cst text)
+    left join public.invoice_items it on it.invoice_id = p_invoice_id and it.item_number = x.item_number;
+end;
+$$;
+
 -- Grava fornecedor, nota, itens, impostos e validação do pedido numa transação só.
 create or replace function public.ingest_invoice_payload(p_payload jsonb, p_agent_id uuid)
 returns table (status text, invoice_id uuid)
@@ -795,20 +819,7 @@ begin
     return;
   end if;
 
-  insert into public.invoice_items (
-    invoice_id, item_number, product_code, description, ncm, cfop, unit, quantity, unit_price, total_price,
-    item_additional_info, item_purchase_order_ref)
-  select v_invoice_id, x.item_number, x.product_code, x.description, x.ncm, x.cfop, x.unit, x.quantity,
-         x.unit_price, x.total_price, x.item_additional_info, x.item_purchase_order_ref
-    from jsonb_to_recordset(p_payload -> 'items') as x (
-      item_number int, product_code text, description text, ncm text, cfop text, unit text, quantity numeric,
-      unit_price numeric, total_price numeric, item_additional_info text, item_purchase_order_ref text);
-
-  insert into public.invoice_taxes (invoice_id, invoice_item_id, tax_type, tax_base, tax_rate, tax_amount, cst)
-  select v_invoice_id, it.id, x.tax_type, x.tax_base, x.tax_rate, x.tax_amount, x.cst
-    from jsonb_to_recordset(p_payload -> 'taxes') as x (
-      item_number int, tax_type text, tax_base numeric, tax_rate numeric, tax_amount numeric, cst text)
-    left join public.invoice_items it on it.invoice_id = v_invoice_id and it.item_number = x.item_number;
+  perform public.insert_invoice_lines(p_payload, v_invoice_id);
 
   insert into public.invoice_validations (invoice_id, validation_type, status, source, details, agent_id)
   values (v_invoice_id, 'purchase_order', v_order_status, 'xml_regex',
@@ -1050,3 +1061,117 @@ revoke execute on function public.get_dashboard_summary() from public, anon;
 revoke execute on function public.get_suppliers_summary(text) from public, anon;
 grant execute on function public.get_dashboard_summary() to authenticated;
 grant execute on function public.get_suppliers_summary(text) to authenticated;
+
+-- --------------------------------------------------------------------
+-- 20. Importações (gráfico) e reprocessamento
+-- --------------------------------------------------------------------
+-- Arquivos por dia (Brasília) e resultado, nos últimos p_days dias, contando hoje.
+create or replace function public.get_import_stats(p_days int default 30)
+returns table (day date, status public.import_status, total int)
+language plpgsql stable
+set search_path = ''
+as $$
+declare
+  v_days int := least(greatest(coalesce(p_days, 30), 1), 365);
+  v_from timestamptz := (date_trunc('day', now() at time zone 'America/Sao_Paulo') - make_interval(days => v_days - 1))
+                        at time zone 'America/Sao_Paulo';
+begin
+  if not public.is_admin() then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  return query
+  select (l.created_at at time zone 'America/Sao_Paulo')::date, l.status, count(*)::int
+    from public.xml_import_logs l
+   where l.created_at >= v_from
+   group by 1, 2
+   order by 1, 2;
+end;
+$$;
+revoke execute on function public.get_import_stats(int) from public, anon;
+grant execute on function public.get_import_stats(int) to authenticated;
+
+-- Reaplica o XML guardado em uma nota pendente. Chamada só pela Edge Function reprocess-invoice-xml.
+-- O pedido já decidido pelo ERP ou manualmente não muda; do fornecedor, só completa campos vazios.
+create or replace function public.reprocess_invoice_payload(p_payload jsonb, p_invoice_id uuid, p_actor_id uuid)
+returns table (status text, changed boolean)
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_invoice public.invoices;
+  v_supplier jsonb := p_payload -> 'supplier';
+  v_order text := p_payload ->> 'purchase_order_number';
+  v_order_status public.validation_status := case when v_order is null then 'not_ok' else 'ok' end;
+  v_locked boolean;
+  v_changed boolean;
+begin
+  select * into v_invoice from public.invoices i where i.id = p_invoice_id for update;
+  if not found then
+    return query select 'not_found'::text, false;
+    return;
+  end if;
+  if v_invoice.entry_status <> 'pending_entry' then
+    return query select 'not_pending'::text, false;
+    return;
+  end if;
+  if v_invoice.access_key is distinct from p_payload ->> 'access_key' then
+    return query select 'wrong_xml'::text, false;
+    return;
+  end if;
+
+  v_locked := exists (
+    select 1 from public.invoice_validations v
+     where v.invoice_id = p_invoice_id and v.validation_type = 'purchase_order' and v.source <> 'xml_regex');
+  v_changed := not v_locked
+    and (v_invoice.purchase_order_number, v_invoice.purchase_order_status) is distinct from (v_order, v_order_status);
+
+  update public.suppliers s
+     set trade_name = coalesce(s.trade_name, v_supplier ->> 'trade_name'),
+         state_registration = coalesce(s.state_registration, v_supplier ->> 'state_registration'),
+         city = coalesce(s.city, v_supplier ->> 'city'),
+         state = coalesce(s.state, v_supplier ->> 'state')
+   where s.id = v_invoice.supplier_id;
+
+  update public.invoices i
+     set invoice_number = p_payload ->> 'invoice_number',
+         series = p_payload ->> 'series',
+         model = p_payload ->> 'model',
+         issue_date = (p_payload ->> 'issue_date')::timestamptz,
+         operation_nature = p_payload ->> 'operation_nature',
+         total_products = (p_payload ->> 'total_products')::numeric,
+         total_freight = coalesce((p_payload ->> 'total_freight')::numeric, 0),
+         total_discount = coalesce((p_payload ->> 'total_discount')::numeric, 0),
+         total_amount = (p_payload ->> 'total_amount')::numeric,
+         additional_info = p_payload ->> 'additional_info',
+         purchase_order_number = case when v_locked then i.purchase_order_number else v_order end,
+         purchase_order_raw_match = case when v_locked then i.purchase_order_raw_match
+                                         else p_payload ->> 'purchase_order_raw_match' end,
+         purchase_order_status = case when v_locked then i.purchase_order_status else v_order_status end
+   where i.id = p_invoice_id;
+
+  delete from public.invoice_taxes t where t.invoice_id = p_invoice_id;
+  delete from public.invoice_items it where it.invoice_id = p_invoice_id;
+  perform public.insert_invoice_lines(p_payload, p_invoice_id);
+
+  if not v_locked then
+    insert into public.invoice_validations (invoice_id, validation_type, status, source, details, validated_by)
+    values (p_invoice_id, 'purchase_order', v_order_status, 'xml_regex',
+            jsonb_strip_nulls(jsonb_build_object('match', p_payload ->> 'purchase_order_raw_match',
+                                                 'regex', p_payload ->> 'purchase_order_regex',
+                                                 'reprocessed', true)),
+            p_actor_id);
+  end if;
+
+  insert into public.audit_logs (actor_id, action, entity, entity_id, payload)
+  values (p_actor_id, 'invoice_reprocessed', 'invoices', p_invoice_id,
+          jsonb_build_object('changed', v_changed,
+                             'purchase_order_before', v_invoice.purchase_order_number,
+                             'purchase_order_after', case when v_locked then v_invoice.purchase_order_number else v_order end));
+
+  return query select 'processed'::text, v_changed;
+end;
+$$;
+revoke execute on function public.insert_invoice_lines(jsonb, uuid) from public, anon, authenticated;
+revoke execute on function public.reprocess_invoice_payload(jsonb, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.insert_invoice_lines(jsonb, uuid) to service_role;
+grant execute on function public.reprocess_invoice_payload(jsonb, uuid, uuid) to service_role;

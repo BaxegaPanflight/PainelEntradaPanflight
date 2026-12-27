@@ -7,11 +7,11 @@ const GROUP_MS = 2000
 let channelCount = 0
 
 /**
- * Avisa quando notas são criadas ou alteradas (Realtime em `invoices`).
- * Mudanças próximas são agrupadas, para um lote grande não gerar uma consulta por nota.
+ * Avisa quando linhas da tabela são criadas ou alteradas (Realtime).
+ * Mudanças próximas são agrupadas, para um lote grande não gerar uma consulta por linha.
  * Também avisa ao reconectar, porque o que mudou na queda não é reenviado.
  */
-export function useInvoiceChanges(onChange: (inserted: number) => void): RealtimeStatus {
+export function useTableChanges(table: "invoices" | "xml_import_batches", onChange: (inserted: number) => void): RealtimeStatus {
   const [status, setStatus] = useState<RealtimeStatus>("connecting")
   const callback = useRef(onChange)
   useEffect(() => {
@@ -34,8 +34,8 @@ export function useInvoiceChanges(onChange: (inserted: number) => void): Realtim
     }
 
     const channel = supabase
-      .channel(`invoices-${++channelCount}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "invoices" }, (change) => {
+      .channel(`${table}-${++channelCount}`)
+      .on("postgres_changes", { event: "*", schema: "public", table }, (change) => {
         if (change.eventType === "INSERT" && !change.new.is_cancelled) inserted++
         schedule()
       })
@@ -56,7 +56,7 @@ export function useInvoiceChanges(onChange: (inserted: number) => void): Realtim
       clearTimeout(timer)
       void supabase.removeChannel(channel)
     }
-  }, [])
+  }, [table])
 
   return status
 }

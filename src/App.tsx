@@ -4,7 +4,6 @@ import { RequireAdmin, RequireAuth } from "@/auth/guards"
 import { Toaster } from "@/components/ui/sonner"
 import AppLayout from "@/layouts/AppLayout"
 import AcceptInvitePage from "@/pages/AcceptInvitePage"
-import ComingSoonPage from "@/pages/ComingSoonPage"
 import LoginPage from "@/pages/LoginPage"
 import MyAccountPage from "@/pages/MyAccountPage"
 import DashboardPage from "@/pages/DashboardPage"
@@ -13,6 +12,7 @@ import PendingInvoicesPage from "@/pages/PendingInvoicesPage"
 import ReceivingPage from "@/pages/ReceivingPage"
 import SuppliersPage from "@/pages/SuppliersPage"
 import AgentsPage from "@/pages/admin/AgentsPage"
+import ImportsPage from "@/pages/admin/ImportsPage"
 import SettingsPage from "@/pages/admin/SettingsPage"
 import UsersPage from "@/pages/admin/UsersPage"
 
@@ -46,7 +46,7 @@ export default function App() {
               <Route path="/minha-conta" element={<MyAccountPage />} />
 
               <Route element={<RequireAdmin />}>
-                <Route path="/admin/importacoes" element={<ComingSoonPage title="Importações" />} />
+                <Route path="/admin/importacoes" element={<ImportsPage />} />
                 <Route path="/admin/usuarios" element={<UsersPage />} />
                 <Route path="/admin/agentes" element={<AgentsPage />} />
                 <Route path="/admin/configuracoes" element={<SettingsPage />} />

@@ -156,7 +156,8 @@ Legenda de badges usada em todo o painel: **verde = OK**, **vermelho = Não OK**
 - **Rota:** `/admin/importacoes` (`admin-imports`)
 - **Propósito:** permitir que o Administrador de TI acompanhe cada varredura da pasta compartilhada e o resultado arquivo a arquivo.
 - **Seções da tela:**
-  - Gráfico de barras empilhadas por dia (RPC `get_import_stats`, seletor de 7/30/90 dias): importados, duplicados, rejeitados e com erro.
+  - Seletor de período (7/30/90 dias), que vale para o gráfico e para a lista.
+  - Gráfico de barras empilhadas por dia (RPC `get_import_stats`), com opção de ver em tabela: importados, duplicados, rejeitados e com erro.
   - Lista de batches (`xml_import_batches`), com as colunas:
     - Agente
     - Início e fim
@@ -169,7 +170,7 @@ Legenda de badges usada em todo o painel: **verde = OK**, **vermelho = Não OK**
     - Link para a nota quando importada.
   - Filtro de logs por status e busca por nome de arquivo ou chave.
 - **Estados:**
-  - Vazio: "Nenhuma varredura registrada. Verifique se o agente local está instalado e online em /admin/agentes."
+  - Vazio: "Nenhuma varredura registrada neste período. Verifique se o agente local está instalado e online em /admin/agentes."
   - Carregando: skeleton no gráfico e na tabela.
   - Erro: banner com "Tentar novamente".
 - **Permissões:** somente `admin`. Os demais papéis não veem o menu Admin e, se acessarem a URL, veem a tela "Acesso restrito ao TI".

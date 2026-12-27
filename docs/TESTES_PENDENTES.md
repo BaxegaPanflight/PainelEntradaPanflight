@@ -31,6 +31,12 @@ Marque com `[x]` ao concluir.
 - [ ] Conferir os quatro números do Resumo com a lista de notas pendentes.
 - [ ] Buscar um fornecedor real por nome e por CNPJ.
 
+## Importações e Reprocessar
+- [ ] Com o agente rodando, acompanhar uma varredura em **Importações** e conferir os contadores com os arquivos da pasta.
+- [ ] Abrir **Ver arquivos** e conferir o motivo de um arquivo rejeitado.
+- [ ] No detalhe de uma nota real, clicar em **Reprocessar** e conferir a linha nova no histórico.
+- [ ] Mudar o padrão do pedido em **Configurações**, reprocessar as notas e conferir os pedidos encontrados.
+
 ## Limpeza
 - [ ] Apagar os 9 arquivos fictícios do teste de 22/12/2026: Supabase > Storage > `nfe-xml`, pastas `nfe`, `events` e `rejected`.
   Fazer isso **antes** de importar notas reais, porque elas usam as mesmas pastas.

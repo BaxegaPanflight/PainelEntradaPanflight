@@ -309,19 +309,22 @@ Se a chave estiver ausente ou não for encontrada, a function responde `401 { er
 ```
 ou, para reprocessar em lote:
 ```json
-{ "filter": { "purchase_order_status": "not_ok" } }
+{ "filter": { "purchase_order_status": "not_ok" }, "after": null }
 ```
+`filter` vazio (`{}`) pega todas as notas pendentes não canceladas. `after` recebe o `next` da resposta anterior.
 
 **Output:**
 ```json
-{ "processed": 42, "changed": 5, "errors": [] }
+{ "processed": 42, "changed": 5, "errors": [{ "invoice_id": "uuid", "reason": "Arquivo XML não encontrado" }], "next": "uuid ou null" }
 ```
 
 **Regras:**
-- Processa no máximo 500 notas por chamada.
+- Processa no máximo 50 notas por chamada, para caber no limite de processamento da função. O painel chama em sequência até `next` vir nulo.
+- `changed` conta as notas em que o pedido de compra (número ou situação) mudou.
 - Baixa o arquivo de `xml_storage_path` e reaplica o passo 11 de `agent-ingest-xml`.
+- Grava tudo em uma transação por nota, pela RPC `reprocess_invoice_payload` (só `service_role`). Do fornecedor, só completa campos vazios.
 - Atualiza os itens e impostos (delete + insert) **somente** se `entry_status = 'pending_entry'`.
-- Não altera os status vindos do ERP (`source = 'erp_odbc'`), exceto a coluna Pedido enquanto não houver validação do ERP.
+- Não altera os status vindos do ERP (`source = 'erp_odbc'`), exceto a coluna Pedido enquanto não houver validação do ERP ou manual.
 - Insere uma nova linha em `invoice_validations` (`source = 'xml_regex'`, `details.reprocessed = true`).
 - Grava `audit_logs` com `action = 'invoice_reprocessed'`.
 
@@ -429,7 +432,7 @@ Todas as funções desta seção são **SECURITY DEFINER** e **STABLE**, com `se
 
 - **Tipo:** RPC (somente admin).
 - **Propósito:** alimentar o gráfico da página `/admin/importacoes`.
-- **Input:** `p_days` com padrão 30 e máximo 365.
+- **Input:** `p_days` com padrão 30, mínimo 1 e máximo 365. O período termina hoje, em dias de Brasília.
 - **Output:** `setof (day date, status import_status, total int)`.
 - **Regras:** se `is_admin()` for falso, gera `raise exception 'forbidden'`.
 - **Dispara:** RPC.

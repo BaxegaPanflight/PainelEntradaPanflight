@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cnpjDigits, formatCnpj, isValidCnpj } from "@/lib/cnpj"
+import { reprocessInvoices, showReprocessResult } from "@/lib/reprocess"
 import { supabase } from "@/lib/supabase"
 
 const DEFAULT_REGEX = String.raw`pedido\s*de\s*compra\s*:?\s*(\d{2}\s*/\s*\d{6})`
@@ -101,12 +102,36 @@ function RegexTester({ regex }: { regex: string }) {
   )
 }
 
+/** Depois de mudar o padrão: aplica o novo às notas pendentes já importadas. */
+function ReprocessNotice({ onDone }: { onDone: () => void }) {
+  const [done, setDone] = useState<number | null>(null)
+  async function run() {
+    setDone(0)
+    const result = await reprocessInvoices({ allPending: true }, setDone)
+    setDone(null)
+    showReprocessResult(result)
+    if (!result.failure) onDone()
+  }
+  return (
+    <Alert>
+      <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+        O novo padrão vale para as próximas notas. Para aplicar às notas pendentes já importadas, reprocesse.
+        <Button type="button" size="sm" variant="outline" disabled={done !== null} onClick={() => void run()}>
+          {done !== null && <Loader2Icon className="animate-spin" />}
+          {done === null ? "Reprocessar notas" : `Reprocessando (${done})`}
+        </Button>
+      </AlertDescription>
+    </Alert>
+  )
+}
+
 export default function SettingsPage() {
   const [values, setValues] = useState<FormValues>(EMPTY)
   const [savedRegex, setSavedRegex] = useState<string | null>(null)
   const [status, setStatus] = useState<"loading" | "error" | "missing" | "ready">("loading")
   const [errors, setErrors] = useState<FormErrors>({})
   const [saving, setSaving] = useState(false)
+  const [suggestReprocess, setSuggestReprocess] = useState(false)
 
   const load = useCallback(async () => {
     const { data, error } = await supabase
@@ -164,9 +189,8 @@ export default function SettingsPage() {
     const regexChanged = savedRegex !== null && savedRegex !== values.regex
     setSavedRegex(values.regex)
     setStatus("ready")
-    toast.success("Configurações salvas", {
-      description: regexChanged ? "O novo padrão vale para as próximas notas. As já importadas não mudam." : undefined,
-    })
+    if (regexChanged) setSuggestReprocess(true)
+    toast.success("Configurações salvas")
   }
 
   const fieldProps = (field: keyof FormValues) => ({
@@ -286,6 +310,8 @@ export default function SettingsPage() {
               <RegexTester regex={values.regex} />
             </CardContent>
           </Card>
+
+          {suggestReprocess && <ReprocessNotice onDone={() => setSuggestReprocess(false)} />}
 
           <Button type="submit" className="justify-self-end" disabled={saving}>
             {saving && <Loader2Icon className="animate-spin" />}

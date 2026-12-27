@@ -53,6 +53,15 @@ export interface PendingInvoice {
   total_count: number
 }
 
+export type ImportStatus = "imported" | "duplicate" | "rejected" | "error"
+
+export const IMPORT_STATUS_LABELS: Record<ImportStatus, string> = {
+  imported: "Importados",
+  duplicate: "Duplicados",
+  rejected: "Rejeitados",
+  error: "Com erro",
+}
+
 export interface InvoiceTax {
   id: string
   item_number: number | null
