@@ -31,3 +31,6 @@ dist-ssr
 # supabase
 supabase/.temp
 supabase/.branches
+
+# Notas fiscais nunca vão para o repositório
+/XML/
