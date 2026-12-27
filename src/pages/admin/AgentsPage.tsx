@@ -8,6 +8,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { AGENT_REFRESH_MS, OFFLINE_AFTER_MS } from "@/lib/agents"
+import { formatDateTime } from "@/lib/format"
 import { supabase } from "@/lib/supabase"
 import { NewAgentDialog } from "@/pages/admin/NewAgentDialog"
 
@@ -20,8 +22,14 @@ interface Agent {
   last_heartbeat_at: string | null
 }
 
-const REFRESH_MS = 30_000
-const OFFLINE_AFTER_MS = 15 * 60_000
+/** Queda registrada pela rotina cron_mark_stale_agents. */
+interface OfflineAlert {
+  id: string
+  created_at: string
+  payload: { name: string; last_heartbeat_at: string }
+}
+
+const RECENT_ALERTS = 10
 const FUNCTIONS_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1`
 
 const relativeFormat = new Intl.RelativeTimeFormat("pt-BR", { numeric: "auto" })
@@ -36,6 +44,7 @@ function relativeTime(iso: string, now: number): string {
 
 export default function AgentsPage() {
   const [agents, setAgents] = useState<Agent[] | null>(null)
+  const [alerts, setAlerts] = useState<OfflineAlert[]>([])
   const [now, setNow] = useState(() => Date.now())
   const [loadError, setLoadError] = useState(false)
   const [savingId, setSavingId] = useState<string | null>(null)
@@ -43,18 +52,25 @@ export default function AgentsPage() {
 
   const load = useCallback(async () => {
     // Colunas explícitas: o hash da chave não precisa chegar ao navegador.
-    const { data, error } = await supabase
-      .from("local_agents")
-      .select("id, name, hostname, agent_version, is_active, last_heartbeat_at")
-      .order("name")
-    setLoadError(!!error)
+    const [{ data, error }, history] = await Promise.all([
+      supabase.from("local_agents").select("id, name, hostname, agent_version, is_active, last_heartbeat_at").order("name"),
+      supabase
+        .from("audit_logs")
+        .select("id, created_at, payload")
+        .eq("entity", "local_agents")
+        .eq("action", "agent_offline_alert")
+        .order("created_at", { ascending: false })
+        .limit(RECENT_ALERTS),
+    ])
+    setLoadError(!!error || !!history.error)
     setNow(Date.now())
     if (!error) setAgents(data as Agent[])
+    if (!history.error) setAlerts(history.data as OfflineAlert[])
   }, [])
 
   useEffect(() => {
     void load()
-    const timer = setInterval(() => void load(), REFRESH_MS)
+    const timer = setInterval(() => void load(), AGENT_REFRESH_MS)
     return () => clearInterval(timer)
   }, [load])
 
@@ -92,7 +108,12 @@ export default function AgentsPage() {
       {stopped.length > 0 && (
         <Alert variant="destructive">
           <AlertDescription>
-            Sem sinal há mais de 15 minutos: {stopped.map((a) => a.name).join(", ")}. Confira se o computador está ligado e conectado.
+            {stopped.map((a) => (
+              <p key={a.id}>
+                <strong>{a.name}</strong> está sem sinal desde {formatDateTime(a.last_heartbeat_at!)}.
+              </p>
+            ))}
+            <p>Um agente parado não importa notas novas. Confira se o computador está ligado e conectado.</p>
           </AlertDescription>
         </Alert>
       )}
@@ -167,6 +188,24 @@ export default function AgentsPage() {
             </TableBody>
           </Table>
         </div>
+      )}
+
+      {alerts.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Últimas quedas</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="grid gap-2 text-sm">
+              {alerts.map((alert) => (
+                <li key={alert.id} className="flex flex-wrap justify-between gap-x-4">
+                  <span className="font-medium">{alert.payload.name}</span>
+                  <span className="text-muted-foreground">Parou de dar sinal em {formatDateTime(alert.payload.last_heartbeat_at)}</span>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
       )}
 
       <Card>

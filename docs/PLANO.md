@@ -36,7 +36,7 @@ Caminho: **Lovable + Supabase** para o painel web; **agente local `nfe-local-age
 
 - [ ] Estados vazio/erro/loading e mensagens em PT-BR
 - [ ] Responsividade (tablet do recebimento)
-- [ ] Cron jobs e alerta de agente offline no admin
+- [x] Cron jobs e alerta de agente offline no admin
 - [ ] Teste com XMLs reais (duplicado, outro CNPJ, cancelamento, sem pedido)
 - [ ] Publicar, instalar agente como serviço Windows e convidar usuários
 

@@ -1175,3 +1175,68 @@ revoke execute on function public.insert_invoice_lines(jsonb, uuid) from public,
 revoke execute on function public.reprocess_invoice_payload(jsonb, uuid, uuid) from public, anon, authenticated;
 grant execute on function public.insert_invoice_lines(jsonb, uuid) to service_role;
 grant execute on function public.reprocess_invoice_payload(jsonb, uuid, uuid) to service_role;
+
+-- --------------------------------------------------------------------
+-- 21. Rotinas automáticas (pg_cron, horários em UTC)
+-- --------------------------------------------------------------------
+create extension if not exists pg_cron with schema pg_catalog;
+
+-- Registra um alerta por queda de agente ativo (15 min sem sinal), no máximo um por hora por agente.
+create or replace function public.cron_mark_stale_agents()
+returns void
+language sql
+set search_path = ''
+as $$
+  insert into public.audit_logs (action, entity, entity_id, payload)
+  select 'agent_offline_alert', 'local_agents', a.id,
+         jsonb_build_object('name', a.name, 'last_heartbeat_at', a.last_heartbeat_at)
+    from public.local_agents a
+   where a.is_active
+     and a.last_heartbeat_at < now() - interval '15 minutes'
+     and not exists (
+       select 1 from public.audit_logs l
+        where l.entity = 'local_agents' and l.entity_id = a.id and l.action = 'agent_offline_alert'
+          and l.created_at > least(a.last_heartbeat_at, now() - interval '1 hour'));
+$$;
+
+-- Apaga duplicados com mais de 90 dias. Mantém o último registro de cada arquivo: sem ele, o agente
+-- deixaria de reconhecer o arquivo e o enviaria de novo.
+create or replace function public.cron_purge_old_import_logs()
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  delete from public.xml_import_logs l
+   where l.status = 'duplicate'
+     and l.created_at < now() - interval '90 days'
+     and exists (
+       select 1 from public.xml_import_logs k
+        where k.file_hash = l.file_hash and k.id <> l.id
+          and (k.status in ('imported', 'rejected')
+               or (k.status = 'duplicate' and (k.created_at, k.id) > (l.created_at, l.id))));
+
+  -- Histórico de execução das próprias rotinas.
+  delete from cron.job_run_details d where d.start_time < now() - interval '30 days';
+end;
+$$;
+
+-- Fecha varreduras abertas há mais de 2 horas (agente desligado no meio do envio).
+create or replace function public.cron_close_orphan_batches()
+returns void
+language sql
+set search_path = ''
+as $$
+  select public.finish_import_batch(b.id, b.agent_id)
+    from public.xml_import_batches b
+   where b.finished_at is null and b.started_at < now() - interval '2 hours';
+$$;
+
+revoke execute on function public.cron_mark_stale_agents() from public, anon, authenticated;
+revoke execute on function public.cron_purge_old_import_logs() from public, anon, authenticated;
+revoke execute on function public.cron_close_orphan_batches() from public, anon, authenticated;
+
+select cron.schedule('cron_mark_stale_agents', '*/10 * * * *', 'select public.cron_mark_stale_agents()');
+select cron.schedule('cron_close_orphan_batches', '0 * * * *', 'select public.cron_close_orphan_batches()');
+-- Dia 1 às 03:00 de Brasília.
+select cron.schedule('cron_purge_old_import_logs', '0 6 1 * *', 'select public.cron_purge_old_import_logs()');

@@ -17,7 +17,9 @@ import {
 } from "lucide-react"
 import { useAuth } from "@/auth/AuthProvider"
 import { AppBrand } from "@/components/AppBrand"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { useOfflineAgentCount } from "@/lib/agents"
 import { ROLE_LABELS } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -43,7 +45,15 @@ const ADMIN_NAV: NavItem[] = [
   { to: "/admin/configuracoes", label: "Configurações", icon: SettingsIcon },
 ]
 
-function NavItems({ items, onNavigate, highlight }: { items: NavItem[]; onNavigate: () => void; highlight?: string }) {
+interface NavItemsProps {
+  items: NavItem[]
+  onNavigate: () => void
+  highlight?: string
+  /** Aviso ao lado do item, por rota. */
+  alerts?: Record<string, string | undefined>
+}
+
+function NavItems({ items, onNavigate, highlight, alerts }: NavItemsProps) {
   return (
     <ul className="grid gap-0.5">
       {items.map(({ to, label, icon: Icon }) => (
@@ -61,6 +71,11 @@ function NavItems({ items, onNavigate, highlight }: { items: NavItem[]; onNaviga
           >
             <Icon className="size-4" />
             {label}
+            {alerts?.[to] && (
+              <Badge variant="destructive" className="ml-auto">
+                {alerts[to]}
+              </Badge>
+            )}
           </NavLink>
         </li>
       ))}
@@ -71,9 +86,11 @@ function NavItems({ items, onNavigate, highlight }: { items: NavItem[]; onNaviga
 export default function AppLayout() {
   const { profile, signOut } = useAuth()
   const [open, setOpen] = useState(false)
+  const isAdmin = profile?.role === "admin"
+  const offlineAgents = useOfflineAgentCount(isAdmin)
   if (!profile) return null
 
-  const isAdmin = profile.role === "admin"
+  const agentAlert = offlineAgents === 0 ? undefined : offlineAgents === 1 ? "Offline" : `${offlineAgents} offline`
   const close = () => setOpen(false)
 
   const sidebar = (
@@ -89,7 +106,7 @@ export default function AppLayout() {
       {isAdmin && (
         <div className="grid gap-1">
           <p className="px-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Admin</p>
-          <NavItems items={ADMIN_NAV} onNavigate={close} />
+          <NavItems items={ADMIN_NAV} onNavigate={close} alerts={{ "/admin/agentes": agentAlert }} />
         </div>
       )}
       <div className="mt-auto grid gap-1 border-t pt-3">
@@ -123,8 +140,15 @@ export default function AppLayout() {
       {/* Topo (mobile/tablet) */}
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-background px-4 lg:hidden">
         <AppBrand compact />
-        <Button variant="ghost" size="icon" aria-label={open ? "Fechar menu" : "Abrir menu"} onClick={() => setOpen(!open)}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative"
+          aria-label={open ? "Fechar menu" : agentAlert ? "Abrir menu. Há agente offline" : "Abrir menu"}
+          onClick={() => setOpen(!open)}
+        >
           {open ? <XIcon /> : <MenuIcon />}
+          {!open && agentAlert && <span className="absolute top-1 right-1 size-2 rounded-full bg-destructive" />}
         </Button>
       </header>
 

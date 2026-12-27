@@ -15,6 +15,7 @@ Marque com `[x]` ao concluir.
 - [ ] Rodar `instalar.ps1` (guia em `agente/LEIA-ME.md`) e ver o agente **Online** no painel. A instalação como serviço ainda não foi testada em nenhum computador.
 - [ ] Reiniciar o computador e confirmar que o agente volta sozinho.
 - [ ] Desligar a rede por alguns minutos e confirmar que ele retoma os envios.
+- [ ] Parar o serviço por 20 minutos: o menu deve mostrar **Agentes: Offline** e a queda deve aparecer em **Últimas quedas**.
 
 ## Importação dos XMLs
 - [ ] Nota comum, com pedido de compra: conferir fornecedor, itens, impostos e total com o DANFE.

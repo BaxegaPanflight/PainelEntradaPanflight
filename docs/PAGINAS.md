@@ -211,7 +211,9 @@ Legenda de badges usada em todo o painel: **verde = OK**, **vermelho = Não OK**
     - Último heartbeat (tempo relativo)
     - Status online (heartbeat < 15 min) ou offline
     - Ativo (switch)
-  - Banner de alerta quando `cron_mark_stale_agents` registrou um agente sem heartbeat há mais de 15 minutos.
+  - Banner de alerta quando um agente ativo está sem heartbeat há mais de 15 minutos.
+  - Últimas quedas: as 10 mais recentes registradas por `cron_mark_stale_agents`.
+  - Em todas as telas, o item Agentes do menu mostra "Offline" para o admin (no celular, um ponto no botão do menu).
   - Bloco de ajuda: como configurar o agente com a URL das Edge Functions e o header `x-agent-key`.
 - **Estados:**
   - Vazio: "Nenhum agente cadastrado. Cadastre o agente local para começar a importar os XMLs da pasta compartilhada."

@@ -529,6 +529,6 @@ Todas as funções desta seção são **SECURITY DEFINER** e **STABLE**, com `se
 
 | Job | Frequência | Regra |
 |---|---|---|
-| `cron_mark_stale_agents` | `*/10 * * * *` (a cada 10 min) | para cada agente ativo com `last_heartbeat_at < now() - 15 min`, insere em `audit_logs` (`action = 'agent_offline_alert'`), no máximo 1 alerta por hora por agente. Exibido em `/admin/agentes`; sem notificação externa ("Só web interna") |
-| `cron_purge_old_import_logs` | `0 3 1 * *` (mensal, dia 1 às 03:00) | apaga de `xml_import_logs` os registros com `status = 'duplicate'` e `created_at < now() - 90 days` |
+| `cron_mark_stale_agents` | `*/10 * * * *` (a cada 10 min) | para cada agente ativo com `last_heartbeat_at < now() - 15 min`, insere em `audit_logs` (`action = 'agent_offline_alert'`), um alerta por queda e no máximo 1 por hora por agente. Exibido em `/admin/agentes` e como aviso no menu do admin; sem notificação externa ("Só web interna") |
+| `cron_purge_old_import_logs` | `0 6 1 * *` em UTC (mensal, dia 1 às 03:00 de Brasília) | apaga de `xml_import_logs` os registros com `status = 'duplicate'` e `created_at < now() - 90 days`, mantendo o último registro de cada arquivo (sem ele, o agente reenviaria o arquivo). Apaga também o histórico das rotinas com mais de 30 dias |
 | `cron_close_orphan_batches` [EXTENSÃO] | `0 * * * *` (de hora em hora) | fecha os batches com `finished_at IS NULL` há mais de 2 h, recalculando os contadores, para manter o histórico de `/admin/importacoes` consistente |
