@@ -1,6 +1,6 @@
-import { useState } from "react"
+import { useState, type MouseEvent } from "react"
 import { Loader2Icon, RefreshCwIcon } from "lucide-react"
-import { Link } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { useAuth } from "@/auth/AuthProvider"
 import {
   ClearFiltersButton,
@@ -28,6 +28,8 @@ export default function PendingInvoicesPage() {
   const list = usePendingInvoices()
   const { rows, loading } = list
   const isAdmin = useAuth().profile?.role === "admin"
+  const navigate = useNavigate()
+  const detailLink = (id: string) => ({ to: `/notas-pendentes/${id}`, state: { listSearch: list.params.toString() } })
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [reprocessing, setReprocessing] = useState(false)
   // Só conta o que está visível: trocar de página ou de filtro não deixa seleção escondida.
@@ -37,6 +39,14 @@ export default function PendingInvoicesPage() {
     const next = new Set(selectedIds)
     if (!next.delete(id)) next.add(id)
     setSelected(next)
+  }
+
+  // A linha toda abre a nota. Não usa um link esticado sobre a linha: no Safari do iPad ele cobria a tabela inteira.
+  function openRow(e: MouseEvent, id: string) {
+    if ((e.target as Element).closest("a, label") || window.getSelection()?.toString()) return
+    const { to, state } = detailLink(id)
+    if (e.ctrlKey || e.metaKey) window.open(to, "_blank")
+    else void navigate(to, { state })
   }
 
   async function reprocess() {
@@ -72,7 +82,7 @@ export default function PendingInvoicesPage() {
         <ClearFiltersButton list={list} />
       </div>
 
-      {list.failed && <LoadError message="Não foi possível carregar as notas." onRetry={() => void list.reload()} />}
+      {list.failed && <LoadError message="Não foi possível carregar as notas." onRetry={list.reload} />}
 
       {!rows && loading && (
         <div className="grid gap-2" aria-label="Carregando notas">
@@ -104,7 +114,7 @@ export default function PendingInvoicesPage() {
                   <TableHead className="w-0 pr-0 pl-4">
                     <input
                       type="checkbox"
-                      className="block size-4 accent-primary"
+                      className="block size-4 accent-primary pointer-coarse:size-5"
                       aria-label="Selecionar todas as notas da página"
                       disabled={reprocessing}
                       checked={selectedIds.length === rows.length}
@@ -117,9 +127,9 @@ export default function PendingInvoicesPage() {
                 )}
                 <TableHead className="pl-4">Nota</TableHead>
                 <TableHead>Fornecedor</TableHead>
-                <TableHead>Emissão</TableHead>
-                <TableHead className="text-right">Valor total</TableHead>
-                <TableHead>Nº do pedido</TableHead>
+                <TableHead className="hidden xl:table-cell">Emissão</TableHead>
+                <TableHead className="hidden text-right xl:table-cell">Valor total</TableHead>
+                <TableHead className="hidden xl:table-cell">Nº do pedido</TableHead>
                 <TableHead>Fornecedor</TableHead>
                 <TableHead>Pedido</TableHead>
                 <TableHead>Impostos</TableHead>
@@ -128,14 +138,13 @@ export default function PendingInvoicesPage() {
             </TableHeader>
             <TableBody>
               {rows.map((n) => (
-                <TableRow key={n.id} className="relative">
+                <TableRow key={n.id} className="cursor-pointer" onClick={(e) => openRow(e, n.id)}>
                   {isAdmin && (
-                    // Fica acima do link da linha; a célula toda serve de alvo.
-                    <TableCell className="relative z-10 p-0">
-                      <label className="block cursor-pointer py-3 pr-1 pl-4">
+                    <TableCell className="p-0">
+                      <label className="block cursor-pointer py-3 pr-2 pl-4">
                         <input
                           type="checkbox"
-                          className="block size-4 accent-primary"
+                          className="block size-4 accent-primary pointer-coarse:size-5"
                           aria-label={`Selecionar nota ${n.invoice_number}`}
                           disabled={reprocessing}
                           checked={selected.has(n.id)}
@@ -145,27 +154,27 @@ export default function PendingInvoicesPage() {
                     </TableCell>
                   )}
                   <TableCell className="pl-4">
-                    {/* O link cobre a linha inteira, então também abre em nova aba. */}
-                    <Link
-                      to={`/notas-pendentes/${n.id}`}
-                      state={{ listSearch: list.params.toString() }}
-                      className="font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
-                    >
+                    <Link {...detailLink(n.id)} className="rounded-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
                       {n.invoice_number}
                       <span className="font-normal text-muted-foreground">/{n.series}</span>
                     </Link>
+                    <div className="text-xs text-muted-foreground tabular-nums xl:hidden">{formatDate(n.issue_date)}</div>
                   </TableCell>
                   <TableCell>
                     <div className="max-w-40 truncate 2xl:max-w-64" title={n.supplier_name}>
                       {n.supplier_name}
                     </div>
-                    <div className="text-xs text-muted-foreground">{formatTaxId(n.supplier_cnpj)}</div>
+                    <div className="hidden text-xs text-muted-foreground xl:block">{formatTaxId(n.supplier_cnpj)}</div>
+                    <div className="text-xs text-muted-foreground tabular-nums xl:hidden">{formatCurrency(n.total_amount)}</div>
                   </TableCell>
-                  <TableCell className="tabular-nums">{formatDate(n.issue_date)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatCurrency(n.total_amount)}</TableCell>
-                  <TableCell className="tabular-nums">{n.purchase_order_number ?? "—"}</TableCell>
+                  <TableCell className="hidden tabular-nums xl:table-cell">{formatDate(n.issue_date)}</TableCell>
+                  <TableCell className="hidden text-right tabular-nums xl:table-cell">{formatCurrency(n.total_amount)}</TableCell>
+                  <TableCell className="hidden tabular-nums xl:table-cell">{n.purchase_order_number ?? "—"}</TableCell>
                   <TableCell><StatusBadge status={n.supplier_status} /></TableCell>
-                  <TableCell><StatusBadge status={n.purchase_order_status} /></TableCell>
+                  <TableCell>
+                    <StatusBadge status={n.purchase_order_status} />
+                    {n.purchase_order_number && <div className="text-xs text-muted-foreground tabular-nums xl:hidden">{n.purchase_order_number}</div>}
+                  </TableCell>
                   <TableCell><StatusBadge status={n.taxes_status} /></TableCell>
                   <TableCell className="pr-4"><StatusBadge status={n.arrival_status} /></TableCell>
                 </TableRow>

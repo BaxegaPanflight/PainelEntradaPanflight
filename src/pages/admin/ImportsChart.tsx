@@ -137,7 +137,7 @@ export function ImportsChart({ days, stats }: { days: string[]; stats: ImportSta
       </div>
 
       <details className="text-sm">
-        <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Ver em tabela</summary>
+        <summary className="cursor-pointer pointer-coarse:py-2 text-muted-foreground hover:text-foreground">Ver em tabela</summary>
         <div className="mt-3 max-h-72 overflow-y-auto rounded-lg border">
           <Table>
             <TableHeader>

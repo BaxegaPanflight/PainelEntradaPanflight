@@ -51,7 +51,7 @@ export default function DashboardPage() {
         <RealtimeIndicator status={realtime} />
       </div>
 
-      {failed && <LoadError message="Não foi possível carregar o resumo." onRetry={() => void load()} />}
+      {failed && <LoadError message="Não foi possível carregar o resumo." onRetry={load} />}
 
       {!cards && !failed && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Carregando resumo">

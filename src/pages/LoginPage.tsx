@@ -5,6 +5,7 @@ import { AuthError } from "@supabase/supabase-js"
 import { useAuth } from "@/auth/AuthProvider"
 import { FullPageLoader } from "@/auth/guards"
 import { AppBrand } from "@/components/AppBrand"
+import { ProfileError } from "@/components/FullPageError"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -20,7 +21,7 @@ function isNetworkError(err: unknown): boolean {
 }
 
 export default function LoginPage() {
-  const { session, profile, loading, deactivated, clearDeactivated } = useAuth()
+  const { session, profile, loading, profileFailed, deactivated, clearDeactivated } = useAuth()
   const [mode, setMode] = useState<"login" | "forgot">("login")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
@@ -30,6 +31,7 @@ export default function LoginPage() {
 
   if (session && profile) return <Navigate to="/notas-pendentes" replace />
   if (loading && session) return <FullPageLoader />
+  if (profileFailed) return <ProfileError />
 
   async function handleLogin(e: FormEvent) {
     e.preventDefault()

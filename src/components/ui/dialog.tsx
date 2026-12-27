@@ -36,7 +36,7 @@ function DialogContent({
         {children}
         <DialogPrimitive.Close
           aria-label="Fechar"
-          className="absolute top-4 right-4 rounded-md p-1 text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="absolute top-4 right-4 rounded-md p-1 text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:top-2 pointer-coarse:right-2 pointer-coarse:p-3.5"
         >
           <XIcon className="size-4" />
         </DialogPrimitive.Close>

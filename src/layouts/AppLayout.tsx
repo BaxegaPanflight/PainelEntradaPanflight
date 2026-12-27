@@ -63,7 +63,7 @@ function NavItems({ items, onNavigate, highlight, alerts }: NavItemsProps) {
             onClick={onNavigate}
             className={({ isActive }) =>
               cn(
-                "flex items-center gap-2 rounded-md px-2.5 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                "flex items-center gap-2 rounded-md px-2.5 py-2 text-sm text-muted-foreground transition-colors pointer-coarse:py-3 hover:bg-muted hover:text-foreground",
                 isActive && "bg-muted font-medium text-foreground",
                 highlight === to && !isActive && "text-foreground",
               )
@@ -126,7 +126,7 @@ export default function AppLayout() {
         <button
           type="button"
           onClick={() => void signOut()}
-          className="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm text-muted-foreground pointer-coarse:py-3 hover:bg-muted hover:text-foreground"
         >
           <LogOutIcon className="size-4" />
           Sair

@@ -11,7 +11,7 @@ function TabsTab({ className, ...props }: TabsPrimitive.Tab.Props) {
   return (
     <TabsPrimitive.Tab
       className={cn(
-        "border-b-2 border-transparent px-3 py-2.5 text-sm whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50 data-active:border-foreground data-active:font-medium data-active:text-foreground",
+        "border-b-2 border-transparent px-3 py-2.5 text-sm pointer-coarse:py-3.5 whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50 data-active:border-foreground data-active:font-medium data-active:text-foreground",
         className,
       )}
       {...props}

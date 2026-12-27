@@ -43,7 +43,7 @@ function InvoiceItems({ invoiceId }: { invoiceId: string }) {
     void load()
   }, [load])
 
-  if (failed) return <LoadError message="Não foi possível carregar os itens." onRetry={() => void load()} />
+  if (failed) return <LoadError message="Não foi possível carregar os itens." onRetry={load} />
   if (!items) {
     return (
       <p className="flex items-center gap-2 py-2 text-sm text-muted-foreground" role="status">
@@ -89,13 +89,13 @@ function InvoiceRow({ invoice }: { invoice: PendingInvoice }) {
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen(!open)}
-        className="grid w-full grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 text-left text-sm outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset md:grid-cols-[7rem_1fr_6rem_7rem_9rem_1rem]"
+        className="grid w-full grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 text-left text-sm outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset md:grid-cols-[5.5rem_1fr_5.5rem_5.5rem_7.5rem_1rem] lg:grid-cols-[7rem_1fr_6rem_7rem_9rem_1rem]"
       >
         <span className="font-medium">
           {invoice.invoice_number}
           <span className="font-normal text-muted-foreground">/{invoice.series}</span>
         </span>
-        <span className="order-3 col-span-2 truncate md:order-none md:col-span-1">{invoice.supplier_name}</span>
+        <span className="order-3 col-span-2 break-words md:order-none md:col-span-1">{invoice.supplier_name}</span>
         <span className="order-4 text-muted-foreground tabular-nums md:order-none">{formatDate(invoice.issue_date)}</span>
         <span className="order-5 text-right tabular-nums md:order-none md:text-left">
           <span className="text-muted-foreground md:sr-only">Pedido </span>
@@ -110,7 +110,7 @@ function InvoiceRow({ invoice }: { invoice: PendingInvoice }) {
       {open && (
         <div id={panelId} className="grid grid-cols-1 gap-3 bg-muted/30 px-4 py-3">
           <InvoiceItems invoiceId={invoice.id} />
-          <Link to={`/notas-pendentes/${invoice.id}`} className="justify-self-start text-sm font-medium underline underline-offset-4">
+          <Link to={`/notas-pendentes/${invoice.id}`} className="justify-self-start text-sm font-medium underline underline-offset-4 pointer-coarse:py-2.5">
             Ver detalhe completo
           </Link>
         </div>
@@ -147,7 +147,7 @@ export default function ReceivingPage() {
         <ClearFiltersButton list={list} />
       </div>
 
-      {list.failed && <LoadError message="Não foi possível carregar as notas." onRetry={() => void list.reload()} />}
+      {list.failed && <LoadError message="Não foi possível carregar as notas." onRetry={list.reload} />}
 
       {!rows && loading && (
         <div className="grid gap-2" aria-label="Carregando notas">
@@ -161,7 +161,7 @@ export default function ReceivingPage() {
 
       {rows && rows.length > 0 && (
         <div className={cn("overflow-hidden rounded-xl border bg-background transition-opacity", loading && "opacity-60")} aria-busy={loading}>
-          <div className="hidden grid-cols-[7rem_1fr_6rem_7rem_9rem_1rem] gap-x-4 border-b px-4 py-2.5 text-sm font-medium md:grid" aria-hidden>
+          <div className="hidden grid-cols-[5.5rem_1fr_5.5rem_5.5rem_7.5rem_1rem] gap-x-4 border-b px-4 py-2.5 text-sm font-medium md:grid lg:grid-cols-[7rem_1fr_6rem_7rem_9rem_1rem]" aria-hidden>
             <span>Nota</span>
             <span>Fornecedor</span>
             <span>Emissão</span>

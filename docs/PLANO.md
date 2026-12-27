@@ -34,8 +34,8 @@ Caminho: **Lovable + Supabase** para o painel web; **agente local `nfe-local-age
 
 - Cron: `cron_mark_stale_agents`, `cron_purge_old_import_logs`.
 
-- [ ] Estados vazio/erro/loading e mensagens em PT-BR
-- [ ] Responsividade (tablet do recebimento)
+- [x] Estados vazio/erro/loading e mensagens em PT-BR
+- [x] Responsividade (tablet do recebimento)
 - [x] Cron jobs e alerta de agente offline no admin
 - [ ] Teste com XMLs reais (duplicado, outro CNPJ, cancelamento, sem pedido)
 - [ ] Publicar, instalar agente como serviço Windows e convidar usuários

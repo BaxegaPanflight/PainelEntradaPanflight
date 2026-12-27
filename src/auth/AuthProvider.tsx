@@ -8,6 +8,8 @@ interface AuthState {
   profile: Profile | null
   /** true enquanto a sessão ou o perfil ainda estão carregando */
   loading: boolean
+  /** true quando há sessão, mas o perfil não pôde ser carregado */
+  profileFailed: boolean
   /** true quando o usuário foi deslogado por estar com is_active = false */
   deactivated: boolean
   /** true quando o usuário chegou por um link de recuperação de senha */
@@ -23,7 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [sessionReady, setSessionReady] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
-  const [profileLoading, setProfileLoading] = useState(false)
+  const [profileFailed, setProfileFailed] = useState(false)
   const [deactivated, setDeactivated] = useState(false)
   const [passwordRecovery, setPasswordRecovery] = useState(false)
 
@@ -44,12 +46,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userId = session?.user.id
 
   const loadProfile = useCallback(async (uid: string) => {
-    setProfileLoading(true)
     const { data, error } = await supabase
       .from("profiles")
       .select("id, full_name, email, department, role, is_active")
       .eq("id", uid)
       .maybeSingle()
+    setProfileFailed(!!error)
     if (!error && (!data || !data.is_active)) {
       // Sem perfil ou perfil inativo: desloga e mostra o aviso.
       setDeactivated(true)
@@ -58,12 +60,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } else if (data) {
       setProfile(data as Profile)
     }
-    setProfileLoading(false)
   }, [])
 
   useEffect(() => {
     if (!userId) {
       setProfile(null)
+      setProfileFailed(false)
       return
     }
     void loadProfile(userId)
@@ -72,7 +74,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value: AuthState = {
     session,
     profile,
-    loading: !sessionReady || profileLoading || (!!userId && !profile && !deactivated),
+    loading: !sessionReady || (!!userId && !profile && !deactivated && !profileFailed),
+    profileFailed: !!userId && !profile && profileFailed,
     deactivated,
     passwordRecovery,
     refreshProfile: async () => {

@@ -139,6 +139,8 @@ export function usePendingInvoices() {
   // Página que deixou de existir (notas lançadas ou canceladas): o total não vem numa página vazia.
   const beyondEnd = !loading && rows?.length === 0 && page > 1
 
+  const reload = () => Promise.all([load(), loadSuppliers()])
+
   function clearFilters() {
     setSearch("")
     setSentSearch(null)
@@ -147,7 +149,7 @@ export function usePendingInvoices() {
 
   return {
     params, setFilters, clearFilters, hasFilters, search, setSearch, suppliers,
-    rows, total, page, lastPage, beyondEnd, loading, failed, reload: load, goToPage, realtime,
+    rows, total, page, lastPage, beyondEnd, loading, failed, reload, goToPage, realtime,
   }
 }
 

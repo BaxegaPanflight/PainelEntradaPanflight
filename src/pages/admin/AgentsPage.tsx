@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { PlusIcon } from "lucide-react"
 import { toast } from "sonner"
+import { LoadError } from "@/components/InvoiceListParts"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -118,16 +119,7 @@ export default function AgentsPage() {
         </Alert>
       )}
 
-      {loadError && (
-        <Alert variant="destructive">
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            Não foi possível carregar os agentes.
-            <Button size="sm" variant="outline" onClick={() => void load()}>
-              Tentar novamente
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
+      {loadError && <LoadError message="Não foi possível carregar os agentes." onRetry={load} />}
 
       {!agents && !loadError && (
         <div className="grid gap-2" aria-label="Carregando agentes">

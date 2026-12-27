@@ -34,6 +34,8 @@ Marque com `[x]` ao concluir.
 - [ ] Clicar em **Baixar XML** e abrir o arquivo baixado.
 
 ## Recebimento, Resumo e Fornecedores
+- [ ] No tablet da empresa (deitado e em pé): tocar em uma nota de **Notas pendentes** e de **Recebimento** e conferir se abre a nota certa. Só foi testado em simulação, não em um aparelho.
+- [ ] Com o tablet sem internet: deve aparecer "Não foi possível conectar" com o botão **Tentar novamente**.
 - [ ] Com a equipe de recebimento: abrir uma nota real no tablet e conferir itens e quantidades com a mercadoria.
 - [ ] Conferir os quatro números do Resumo com a lista de notas pendentes.
 - [ ] Buscar um fornecedor real por nome e por CNPJ.

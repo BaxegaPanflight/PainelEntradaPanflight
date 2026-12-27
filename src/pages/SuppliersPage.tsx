@@ -57,7 +57,7 @@ export default function SuppliersPage() {
 
       <SearchInput label="Buscar fornecedores" placeholder="Razão social, nome fantasia ou CNPJ" value={search} onChange={setSearch} />
 
-      {failed && <LoadError message="Não foi possível carregar os fornecedores." onRetry={() => void load()} />}
+      {failed && <LoadError message="Não foi possível carregar os fornecedores." onRetry={load} />}
 
       {!rows && loading && (
         <div className="grid gap-2" aria-label="Carregando fornecedores">
@@ -81,11 +81,11 @@ export default function SuppliersPage() {
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-4">Fornecedor</TableHead>
-                <TableHead>CNPJ</TableHead>
+                <TableHead className="hidden xl:table-cell">CNPJ</TableHead>
                 <TableHead>Cidade/UF</TableHead>
                 <TableHead className="text-right">Notas pendentes</TableHead>
                 <TableHead className="text-right">Valor pendente</TableHead>
-                <TableHead>Código ERP</TableHead>
+                <TableHead className="hidden xl:table-cell">Código ERP</TableHead>
                 <TableHead className="pr-4">
                   <span className="sr-only">Ações</span>
                 </TableHead>
@@ -99,18 +99,22 @@ export default function SuppliersPage() {
                       {s.legal_name}
                     </div>
                     {s.trade_name && <div className="max-w-60 truncate text-xs text-muted-foreground">{s.trade_name}</div>}
+                    <div className="text-xs text-muted-foreground tabular-nums xl:hidden">
+                      {formatTaxId(s.cnpj)}
+                      {s.erp_supplier_code && ` · Código ERP ${s.erp_supplier_code}`}
+                    </div>
                   </TableCell>
-                  <TableCell className="tabular-nums">{formatTaxId(s.cnpj)}</TableCell>
+                  <TableCell className="hidden tabular-nums xl:table-cell">{formatTaxId(s.cnpj)}</TableCell>
                   <TableCell>{[s.city, s.state].filter(Boolean).join("/") || "—"}</TableCell>
                   <TableCell className="text-right tabular-nums">{s.pending_count.toLocaleString("pt-BR")}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatCurrency(s.pending_amount)}</TableCell>
-                  <TableCell>{s.erp_supplier_code ?? "—"}</TableCell>
+                  <TableCell className="hidden xl:table-cell">{s.erp_supplier_code ?? "—"}</TableCell>
                   <TableCell className="pr-4 text-right">
                     {s.pending_count > 0 && (
                       <Link
                         to={`/notas-pendentes?fornecedor=${s.supplier_id}`}
                         aria-label={`Ver notas de ${s.legal_name}`}
-                        className="font-medium underline underline-offset-4"
+                        className="inline-block font-medium underline underline-offset-4 pointer-coarse:py-2.5"
                       >
                         Ver notas
                       </Link>

@@ -3,6 +3,7 @@ import { ArrowLeftIcon, CheckIcon, CopyIcon, DownloadIcon, Loader2Icon, RefreshC
 import { Link, useLocation, useParams } from "react-router-dom"
 import { toast } from "sonner"
 import { useAuth } from "@/auth/AuthProvider"
+import { LoadError } from "@/components/InvoiceListParts"
 import { StatusBadge } from "@/components/StatusBadge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -69,10 +70,10 @@ function ItemsTab({ items }: { items: InvoiceDetail["items"] }) {
       <TableHeader>
         <TableRow>
           <TableHead className="pl-4">Nº</TableHead>
-          <TableHead>Código</TableHead>
+          <TableHead className="hidden xl:table-cell">Código</TableHead>
           <TableHead>Descrição</TableHead>
-          <TableHead>NCM</TableHead>
-          <TableHead>CFOP</TableHead>
+          <TableHead className="hidden xl:table-cell">NCM</TableHead>
+          <TableHead className="hidden xl:table-cell">CFOP</TableHead>
           <TableHead className="text-right">Quantidade</TableHead>
           <TableHead>Un.</TableHead>
           <TableHead className="text-right">Valor unitário</TableHead>
@@ -84,13 +85,16 @@ function ItemsTab({ items }: { items: InvoiceDetail["items"] }) {
         {items.map((it) => (
           <TableRow key={it.id}>
             <TableCell className="pl-4">{it.item_number}</TableCell>
-            <TableCell>{it.product_code ?? "—"}</TableCell>
-            <TableCell className="min-w-56 whitespace-normal">
+            <TableCell className="hidden xl:table-cell">{it.product_code ?? "—"}</TableCell>
+            <TableCell className="min-w-48 whitespace-normal">
               {it.description}
+              <div className="text-xs text-muted-foreground xl:hidden">
+                {[it.product_code && `Código ${it.product_code}`, it.ncm && `NCM ${it.ncm}`, it.cfop && `CFOP ${it.cfop}`].filter(Boolean).join(" · ")}
+              </div>
               {it.item_additional_info && <div className="text-xs text-muted-foreground">{it.item_additional_info}</div>}
             </TableCell>
-            <TableCell>{it.ncm ?? "—"}</TableCell>
-            <TableCell>{it.cfop ?? "—"}</TableCell>
+            <TableCell className="hidden xl:table-cell">{it.ncm ?? "—"}</TableCell>
+            <TableCell className="hidden xl:table-cell">{it.cfop ?? "—"}</TableCell>
             <TableCell className="text-right tabular-nums">{formatNumber(it.quantity)}</TableCell>
             <TableCell>{it.unit ?? "—"}</TableCell>
             <TableCell className="text-right tabular-nums">{formatUnitPrice(it.unit_price)}</TableCell>
@@ -380,7 +384,7 @@ function Detail({ detail, onChanged }: { detail: InvoiceDetail; onChanged: () =>
 
       {invoice.additional_info && (
         <details className="rounded-xl border bg-background p-4 text-sm">
-          <summary className="cursor-pointer font-medium">Informações complementares</summary>
+          <summary className="cursor-pointer pointer-coarse:py-2 font-medium">Informações complementares</summary>
           <p className="mt-3 break-words whitespace-pre-wrap text-muted-foreground">{invoice.additional_info}</p>
         </details>
       )}
@@ -420,7 +424,7 @@ export default function InvoiceDetailPage() {
 
   return (
     <div className="mx-auto grid max-w-6xl grid-cols-1 gap-5">
-      <Link to={listUrl} className="flex items-center gap-1.5 justify-self-start text-sm text-muted-foreground hover:text-foreground">
+      <Link to={listUrl} className="flex items-center gap-1.5 justify-self-start text-sm text-muted-foreground hover:text-foreground pointer-coarse:py-2.5">
         <ArrowLeftIcon className="size-4" />
         Notas pendentes
       </Link>
@@ -434,16 +438,7 @@ export default function InvoiceDetailPage() {
         </div>
       )}
 
-      {current?.failed && (
-        <Alert variant="destructive">
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            Não foi possível carregar a nota.
-            <Button size="sm" variant="outline" onClick={() => void load()}>
-              Tentar novamente
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
+      {current?.failed && <LoadError message="Não foi possível carregar a nota." onRetry={load} />}
 
       {current && !current.failed && !detail && (
         <div className="grid justify-items-center gap-3 rounded-xl border bg-background p-8 text-center text-sm">

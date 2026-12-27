@@ -150,7 +150,7 @@ function BatchLogs({ batch }: { batch: ImportBatch }) {
                 <div className="grid justify-items-end gap-1.5">
                   <Badge className={STATUS_BADGES[log.status].className}>{STATUS_BADGES[log.status].label}</Badge>
                   {log.invoice_id && (
-                    <Link to={`/notas-pendentes/${log.invoice_id}`} className="font-medium underline underline-offset-4">
+                    <Link to={`/notas-pendentes/${log.invoice_id}`} className="font-medium underline underline-offset-4 pointer-coarse:py-2">
                       Ver nota
                     </Link>
                   )}

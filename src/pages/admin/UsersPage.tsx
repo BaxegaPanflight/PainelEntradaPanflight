@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import { UserPlusIcon } from "lucide-react"
 import { toast } from "sonner"
 import { useAuth } from "@/auth/AuthProvider"
-import { Alert, AlertDescription } from "@/components/ui/alert"
+import { LoadError } from "@/components/InvoiceListParts"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { NativeSelect } from "@/components/ui/native-select"
@@ -112,16 +112,7 @@ export default function UsersPage() {
         </NativeSelect>
       </div>
 
-      {loadError && (
-        <Alert variant="destructive">
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            Não foi possível carregar os usuários.
-            <Button size="sm" variant="outline" onClick={() => void load()}>
-              Tentar novamente
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
+      {loadError && <LoadError message="Não foi possível carregar os usuários." onRetry={load} />}
 
       {!users && !loadError && (
         <div className="grid gap-2" aria-label="Carregando usuários">

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom"
 import { AlertCircleIcon, Loader2Icon } from "lucide-react"
 import { useAuth } from "@/auth/AuthProvider"
 import { AppBrand } from "@/components/AppBrand"
+import { ProfileError } from "@/components/FullPageError"
 import { PasswordFields, validatePasswords } from "@/components/PasswordFields"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -29,7 +30,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 export default function AcceptInvitePage() {
-  const { session, profile, loading, deactivated, refreshProfile } = useAuth()
+  const { session, profile, loading, profileFailed, deactivated, refreshProfile } = useAuth()
   const navigate = useNavigate()
   const [fullName, setFullName] = useState("")
   const [department, setDepartment] = useState("")
@@ -65,6 +66,8 @@ export default function AcceptInvitePage() {
       </Shell>
     )
   }
+
+  if (profileFailed && !linkError) return <ProfileError />
 
   if (linkError || !session || !profile) {
     return (

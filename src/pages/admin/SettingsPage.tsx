@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react"
 import { Loader2Icon } from "lucide-react"
 import { toast } from "sonner"
+import { LoadError } from "@/components/InvoiceListParts"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -216,16 +217,7 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {status === "error" && (
-        <Alert variant="destructive">
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            Não foi possível carregar as configurações.
-            <Button size="sm" variant="outline" onClick={() => void load()}>
-              Tentar novamente
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
+      {status === "error" && <LoadError message="Não foi possível carregar as configurações." onRetry={load} />}
 
       {(status === "ready" || status === "missing") && (
         <form onSubmit={save} noValidate className="grid grid-cols-1 gap-5">

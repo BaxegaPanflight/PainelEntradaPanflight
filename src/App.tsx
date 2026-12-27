@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom"
 import { AuthProvider } from "@/auth/AuthProvider"
 import { RequireAdmin, RequireAuth } from "@/auth/guards"
+import { ErrorBoundary } from "@/components/FullPageError"
 import { Toaster } from "@/components/ui/sonner"
 import AppLayout from "@/layouts/AppLayout"
 import AcceptInvitePage from "@/pages/AcceptInvitePage"
@@ -30,34 +31,36 @@ function FallbackRedirect() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/aceitar-convite" element={<AcceptInvitePage />} />
+    <ErrorBoundary>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/aceitar-convite" element={<AcceptInvitePage />} />
 
-          <Route element={<RequireAuth />}>
-            <Route element={<AppLayout />}>
-              <Route path="/notas-pendentes" element={<PendingInvoicesPage />} />
-              <Route path="/notas-pendentes/:id" element={<InvoiceDetailPage />} />
-              <Route path="/recebimento" element={<ReceivingPage />} />
-              <Route path="/resumo" element={<DashboardPage />} />
-              <Route path="/fornecedores" element={<SuppliersPage />} />
-              <Route path="/minha-conta" element={<MyAccountPage />} />
+            <Route element={<RequireAuth />}>
+              <Route element={<AppLayout />}>
+                <Route path="/notas-pendentes" element={<PendingInvoicesPage />} />
+                <Route path="/notas-pendentes/:id" element={<InvoiceDetailPage />} />
+                <Route path="/recebimento" element={<ReceivingPage />} />
+                <Route path="/resumo" element={<DashboardPage />} />
+                <Route path="/fornecedores" element={<SuppliersPage />} />
+                <Route path="/minha-conta" element={<MyAccountPage />} />
 
-              <Route element={<RequireAdmin />}>
-                <Route path="/admin/importacoes" element={<ImportsPage />} />
-                <Route path="/admin/usuarios" element={<UsersPage />} />
-                <Route path="/admin/agentes" element={<AgentsPage />} />
-                <Route path="/admin/configuracoes" element={<SettingsPage />} />
+                <Route element={<RequireAdmin />}>
+                  <Route path="/admin/importacoes" element={<ImportsPage />} />
+                  <Route path="/admin/usuarios" element={<UsersPage />} />
+                  <Route path="/admin/agentes" element={<AgentsPage />} />
+                  <Route path="/admin/configuracoes" element={<SettingsPage />} />
+                </Route>
               </Route>
             </Route>
-          </Route>
 
-          <Route path="*" element={<FallbackRedirect />} />
-        </Routes>
-      </BrowserRouter>
-      <Toaster position="bottom-center" richColors />
-    </AuthProvider>
+            <Route path="*" element={<FallbackRedirect />} />
+          </Routes>
+        </BrowserRouter>
+        <Toaster position="bottom-center" richColors />
+      </AuthProvider>
+    </ErrorBoundary>
   )
 }

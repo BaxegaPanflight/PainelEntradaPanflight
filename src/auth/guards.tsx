@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom"
 import { Loader2Icon } from "lucide-react"
+import { ProfileError } from "@/components/FullPageError"
 import { useAuth } from "./AuthProvider"
 
 export function FullPageLoader() {
@@ -12,9 +13,10 @@ export function FullPageLoader() {
 
 /** Exige sessão + perfil ativo. */
 export function RequireAuth() {
-  const { session, profile, loading } = useAuth()
+  const { session, profile, loading, profileFailed } = useAuth()
   const location = useLocation()
   if (loading) return <FullPageLoader />
+  if (profileFailed) return <ProfileError />
   if (!session || !profile) return <Navigate to="/login" replace state={{ from: location }} />
   return <Outlet />
 }

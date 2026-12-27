@@ -1,5 +1,5 @@
-import type { ReactNode } from "react"
-import { ChevronLeftIcon, ChevronRightIcon, SearchIcon } from "lucide-react"
+import { useState, type ReactNode } from "react"
+import { ChevronLeftIcon, ChevronRightIcon, Loader2Icon, SearchIcon } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -105,12 +105,19 @@ export function ClearFiltersButton({ list }: FilterProps) {
   )
 }
 
-export function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+export function LoadError({ message, onRetry }: { message: string; onRetry: () => unknown }) {
+  const [busy, setBusy] = useState(false)
+  async function retry() {
+    setBusy(true)
+    await onRetry()
+    setBusy(false)
+  }
   return (
     <Alert variant="destructive">
       <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
         {message}
-        <Button size="sm" variant="outline" onClick={onRetry}>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void retry()}>
+          {busy && <Loader2Icon className="animate-spin" />}
           Tentar novamente
         </Button>
       </AlertDescription>

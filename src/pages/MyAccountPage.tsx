@@ -95,7 +95,7 @@ export default function MyAccountPage() {
               </div>
               <div className="grid gap-2">
                 <Label>Papel</Label>
-                <div className="flex h-8 items-center">
+                <div className="flex min-h-8 items-center">
                   <Badge variant="secondary">{ROLE_LABELS[profile.role]}</Badge>
                 </div>
               </div>

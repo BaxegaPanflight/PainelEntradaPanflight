@@ -107,7 +107,7 @@ export default function ImportsPage() {
         </NativeSelect>
       </div>
 
-      {failed && <LoadError message="Não foi possível carregar as importações." onRetry={() => void load()} />}
+      {failed && <LoadError message="Não foi possível carregar as importações." onRetry={load} />}
 
       {!loaded && !failed && (
         <div className="grid gap-5" aria-label="Carregando importações">
@@ -143,8 +143,8 @@ export default function ImportsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="pl-4">Início</TableHead>
-                  <TableHead>Fim</TableHead>
-                  <TableHead>Agente</TableHead>
+                  <TableHead className="hidden xl:table-cell">Fim</TableHead>
+                  <TableHead className="hidden xl:table-cell">Agente</TableHead>
                   <TableHead className="text-right">Encontrados</TableHead>
                   <TableHead className="text-right">Importados</TableHead>
                   <TableHead className="text-right">Duplicados</TableHead>
@@ -156,11 +156,14 @@ export default function ImportsPage() {
               <TableBody>
                 {loaded.batches.map((b) => (
                   <TableRow key={b.id}>
-                    <TableCell className="pl-4 tabular-nums">{formatDateTime(b.started_at)}</TableCell>
-                    <TableCell className="tabular-nums">
+                    <TableCell className="pl-4 tabular-nums">{formatDateTime(b.started_at)}
+                      <div className="text-xs text-muted-foreground xl:hidden">{b.finished_at ? `Fim: ${formatDateTime(b.finished_at)}` : "Em andamento"}</div>
+                      <div className="text-xs text-muted-foreground xl:hidden">{b.agent?.name}</div>
+                    </TableCell>
+                    <TableCell className="hidden tabular-nums xl:table-cell">
                       {b.finished_at ? formatDateTime(b.finished_at) : <Badge variant="secondary">Em andamento</Badge>}
                     </TableCell>
-                    <TableCell>{b.agent?.name ?? "—"}</TableCell>
+                    <TableCell className="hidden xl:table-cell">{b.agent?.name ?? "—"}</TableCell>
                     {[b.files_found, b.files_imported, b.files_duplicated, b.files_rejected, b.files_error].map((n, i) => (
                       <TableCell key={i} className={cn("text-right tabular-nums", i > 2 && n > 0 && "font-semibold")}>
                         {n.toLocaleString("pt-BR")}
