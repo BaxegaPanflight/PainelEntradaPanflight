@@ -48,6 +48,30 @@ Se a chave estiver ausente ou não for encontrada, a function responde `401 { er
 
 ---
 
+### `agent-wait-scan`
+
+**Propósito:** atender na hora o botão **Atualizar agora**. O agente só faz conexões de saída, então deixa esta consulta aberta entre uma leitura e outra.
+
+**Autenticação:** agente.
+
+**Input:** `wait_seconds` de 0 a 60; `scan_ok` (opcional) informa o resultado da leitura que acabou.
+```json
+{ "wait_seconds": 60, "scan_ok": true }
+```
+
+**Output:**
+```json
+{ "scan_requested": false }
+```
+
+**Regras:**
+- Com `scan_ok`, a RPC `report_agent_scan` grava `scan_finished_at` e, se deu certo, `last_scan_at`.
+- Atualiza `last_heartbeat_at`.
+- Consulta `take_scan_request` a cada 3 segundos e responde assim que houver um pedido. Cada pedido é entregue uma vez.
+- No painel, `request_scan()` registra o pedido e `get_scan_status()` informa a situação, para qualquer usuário ativo.
+
+---
+
 ### `agent-start-batch`
 
 **Propósito:** abrir um ciclo de varredura em `xml_import_batches`.

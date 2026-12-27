@@ -41,7 +41,8 @@ Se a permissão faltar, o agente aparece Online, mas nada é importado. O regist
 ## Como ele se comporta
 - Lê os arquivos `.xml` da pasta e das subpastas, dos mais antigos para os mais novos, em lotes de até 500 e 5 envios por vez.
 - Só abre uma varredura no painel quando há arquivo novo, então **Importações** não enche de leituras vazias.
-- Espera 10 segundos depois da última alteração do arquivo, para não pegar um XML pela metade.
+- Atende na hora o botão **Atualizar agora** da tela Notas pendentes, sem abrir porta de entrada: ele mantém uma consulta em espera no painel.
+- Espera 3 segundos depois da última alteração do arquivo, para não pegar um XML pela metade.
 - Se a internet ou o painel caírem, tenta de novo sozinho.
 - Um XML com erro só é reenviado quando o arquivo mudar ou depois de 24 horas. Arquivos acima de 5 MB são ignorados e ficam no registro.
 - A cada 6 horas, e sempre que reinicia, confere todos os arquivos com o painel.

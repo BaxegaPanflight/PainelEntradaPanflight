@@ -7,6 +7,8 @@ namespace NfeLocalAgent
     internal sealed class Agent
     {
         private const int DefaultIntervalSeconds = 60;
+        /// <summary>Espera máxima de cada chamada a agent-wait-scan.</summary>
+        private const int MaxWaitSeconds = 60;
         /// <summary>Uma carga grande pode levar horas; o painel considera offline depois de 15 minutos sem sinal.</summary>
         private static readonly TimeSpan KeepAlive = TimeSpan.FromMinutes(5);
 
@@ -33,6 +35,7 @@ namespace NfeLocalAgent
                 while (!stop.IsCancellationRequested)
                 {
                     int interval = DefaultIntervalSeconds;
+                    bool scanOk = false;
                     try
                     {
                         if (api == null)
@@ -45,7 +48,7 @@ namespace NfeLocalAgent
                         log.Resolved("ciclo", "Funcionamento normal.");
                         if (folder != settings.Folder) log.Write("Conectado ao painel. Pasta: " + settings.Folder + ", a cada " + interval + " segundos.");
                         folder = settings.Folder;
-                        ScanWithKeepAlive(api, scanner, folder);
+                        scanOk = ScanWithKeepAlive(api, scanner, folder);
                     }
                     catch (OperationCanceledException)
                     {
@@ -56,13 +59,41 @@ namespace NfeLocalAgent
                     {
                         log.Problem("ciclo", Describe(e));
                     }
-                    stop.WaitHandle.WaitOne(TimeSpan.FromSeconds(interval));
+                    WaitNextScan(api, scanOk, interval);
                 }
             }
             finally
             {
                 if (api != null) api.Dispose();
                 log.Write("Agente parado.");
+            }
+        }
+
+        /// <summary>Espera o intervalo entre leituras, ou menos se alguém clicar em "Atualizar agora".</summary>
+        private void WaitNextScan(PanelApi api, bool scanOk, int interval)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            bool? report = scanOk;
+            while (!stop.IsCancellationRequested)
+            {
+                int remaining = interval - (int)clock.Elapsed.TotalSeconds;
+                if (remaining <= 0) return;
+                try
+                {
+                    if (api != null)
+                    {
+                        if (api.WaitForScanRequest(report, Math.Min(MaxWaitSeconds, remaining)))
+                        {
+                            log.Write("Leitura pedida pelo painel.");
+                            return;
+                        }
+                        report = null;
+                        continue;
+                    }
+                }
+                catch (OperationCanceledException) { return; }
+                catch (ApiException) { /* painel fora: a próxima leitura registra o problema */ }
+                stop.WaitHandle.WaitOne(TimeSpan.FromSeconds(Math.Min(MaxWaitSeconds, remaining)));
             }
         }
 
@@ -75,8 +106,9 @@ namespace NfeLocalAgent
                 {
                     string folder = api.Heartbeat().Folder;
                     log.Write("Conectado ao painel. Pasta: " + folder);
-                    new Scanner(api, log, dataDir, stop).Run(folder);
-                    return true;
+                    bool ok = new Scanner(api, log, dataDir, stop).Run(folder);
+                    api.WaitForScanRequest(ok, 0);
+                    return ok;
                 }
             }
             catch (Exception e)
@@ -86,7 +118,7 @@ namespace NfeLocalAgent
             }
         }
 
-        private void ScanWithKeepAlive(PanelApi api, Scanner scanner, string folder)
+        private bool ScanWithKeepAlive(PanelApi api, Scanner scanner, string folder)
         {
             using (var finished = new ManualResetEvent(false))
             {
@@ -101,7 +133,7 @@ namespace NfeLocalAgent
                 beat.Start();
                 try
                 {
-                    scanner.Run(folder);
+                    return scanner.Run(folder);
                 }
                 finally
                 {

@@ -38,7 +38,7 @@ Legenda de badges usada em todo o painel: **verde = OK**, **vermelho = Não OK**
 - **Rota:** `/notas-pendentes` (`pending-invoices`, página inicial)
 - **Propósito:** exibir de forma clean todas as notas emitidas para o CNPJ da empresa que ainda não tiveram entrada no ERP, com as colunas de validação Fornecedor, Pedido, Impostos e Chegou.
 - **Seções da tela:**
-  - Barra superior: título, contador "X notas pendentes" e indicador de atualização em tempo real (Realtime em `invoices`).
+  - Barra superior: título, contador "X notas pendentes" e indicador de atualização em tempo real (Realtime em `invoices`), horário da última leitura da pasta ("Última atualização") e botão **Atualizar agora**, que pede ao agente a leitura imediata (RPCs `request_scan` e `get_scan_status`).
   - Busca única: número da nota, chave de acesso, fornecedor ou pedido de compra.
   - Barra de filtros: fornecedor (combobox), período de emissão, e status de Fornecedor, Pedido, Impostos e Chegou (OK / Não OK / Aguardando). Botão "Limpar filtros". Filtros refletidos na URL, para permitir o link vindo de `/fornecedores`.
   - Tabela paginada (RPC `get_pending_invoices`), com as colunas:

@@ -70,6 +70,17 @@ namespace NfeLocalAgent
                 IntervalSeconds = Math.Min(3600, Math.Max(30, Convert.ToInt32(r["agent_poll_interval_seconds"]))) };
         }
 
+        /// <summary>
+        /// Avisa o resultado da leitura (nulo se já avisou) e espera um pedido de "Atualizar agora".
+        /// Sem repetição: se falhar, quem chama só espera o intervalo normal.
+        /// </summary>
+        public bool WaitForScanRequest(bool? scanOk, int seconds)
+        {
+            var body = new Dictionary<string, object> { { "wait_seconds", seconds } };
+            if (scanOk.HasValue) body["scan_ok"] = scanOk.Value;
+            return (bool)CallOnce("agent-wait-scan", body)["scan_requested"];
+        }
+
         public HashSet<string> KnownHashes(ICollection<string> hashes)
         {
             var known = new HashSet<string>();

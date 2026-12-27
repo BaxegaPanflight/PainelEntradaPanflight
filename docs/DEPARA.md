@@ -29,6 +29,7 @@ Matriz de rastreabilidade entre banco (Supabase), Edge Functions/RPCs e páginas
 | `agent-start-batch` (Edge) | `local_agents`, `xml_import_batches` | — (agente) | Abre o ciclo de varredura. |
 | `agent-finish-batch` (Edge) | `local_agents`, `xml_import_batches` | — (agente) | Fecha o ciclo e grava os contadores. |
 | `agent-heartbeat` (Edge) | `local_agents`, `company_settings` | — (agente) | Devolve a pasta e o intervalo configurados no painel. |
+| `agent-wait-scan` (Edge) | `local_agents` | `pending-invoices` (botão **Atualizar agora**) | Registra o fim da leitura e entrega ao agente o pedido de leitura imediata. |
 | `agent-get-known-hashes` (Edge) | `local_agents`, `xml_import_logs` | — (agente) | Evita o reenvio de arquivos já processados. |
 | `agent-submit-erp-validation` (Edge, futuro) | `local_agents`, `invoices`, `invoice_validations`, `suppliers` | — (agente, ODBC) | Grava as validações com `source = 'erp_odbc'` e define `entry_status = 'entered'` quando a nota já tem entrada no ERP. |
 | `agent-get-pending-for-erp` (Edge, futuro) | `local_agents`, `invoices` | — (agente) | Lista as chaves e pedidos que o agente deve consultar no ERP. |

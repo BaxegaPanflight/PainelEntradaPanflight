@@ -17,7 +17,7 @@ namespace NfeLocalAgent
         private const int ParallelUploads = 5;
         private const int MaxFailuresPerChunk = 5;
         /// <summary>Arquivo alterado há menos que isso pode ainda estar sendo gravado.</summary>
-        private static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(3);
         /// <summary>Um arquivo que o painel não conseguiu ler só volta a ser enviado depois disso, ou se mudar.</summary>
         private static readonly TimeSpan RetryRefused = TimeSpan.FromHours(24);
         /// <summary>De tempos em tempos confere tudo com o painel, caso algo tenha sido removido lá.</summary>
@@ -43,7 +43,8 @@ namespace NfeLocalAgent
             index = new FileIndex(dataDir);
         }
 
-        public void Run(string folder)
+        /// <summary>Devolve falso se alguma pasta não pôde ser lida.</summary>
+        public bool Run(string folder)
         {
             if (DateTime.UtcNow >= recheckAt)
             {
@@ -51,8 +52,8 @@ namespace NfeLocalAgent
                 recheckAt = DateTime.UtcNow + RecheckEvery;
             }
 
-            List<Item> pending = FindPending(folder);
-            if (pending == null) return;
+            bool complete;
+            List<Item> pending = FindPending(folder, out complete);
             for (int i = 0; i < pending.Count; i += ChunkSize)
             {
                 stop.ThrowIfCancellationRequested();
@@ -65,18 +66,18 @@ namespace NfeLocalAgent
                     index.Save();
                 }
             }
+            return complete;
         }
 
-        /// <summary>Arquivos XML ainda não resolvidos, do mais antigo para o mais novo. Nulo se a pasta não abriu.</summary>
-        private List<Item> FindPending(string folder)
+        /// <summary>Arquivos XML ainda não resolvidos, do mais antigo para o mais novo.</summary>
+        private List<Item> FindPending(string folder, out bool complete)
         {
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var pending = new List<Item>();
-            bool complete = true;
+            complete = true;
             DateTime now = DateTime.UtcNow;
             var folders = new Stack<DirectoryInfo>();
             folders.Push(new DirectoryInfo(folder));
-            bool isRoot = true;
             while (folders.Count > 0)
             {
                 stop.ThrowIfCancellationRequested();
@@ -112,12 +113,7 @@ namespace NfeLocalAgent
                     if (!(e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)) throw;
                     complete = false;
                     log.Problem("pasta " + current.FullName, "Não foi possível ler a pasta " + current.FullName + ": " + e.Message.Trim());
-                    if (isRoot) return null;
                     continue;
-                }
-                finally
-                {
-                    isRoot = false;
                 }
                 log.Resolved("pasta " + current.FullName, "A pasta " + current.FullName + " voltou a abrir.");
             }

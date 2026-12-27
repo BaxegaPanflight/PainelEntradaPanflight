@@ -19,14 +19,16 @@ import { StatusBadge } from "@/components/StatusBadge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { formatCurrency, formatDate, formatTaxId } from "@/lib/format"
+import { formatCurrency, formatDate, formatDayAndTime, formatTaxId } from "@/lib/format"
 import { reprocessInvoices, showReprocessResult } from "@/lib/reprocess"
 import { STATUS_FILTERS, usePendingInvoices } from "@/lib/usePendingInvoices"
+import { useFolderScan } from "@/lib/useFolderScan"
 import { cn } from "@/lib/utils"
 
 export default function PendingInvoicesPage() {
   const list = usePendingInvoices()
   const { rows, loading } = list
+  const scan = useFolderScan(list.reload)
   const isAdmin = useAuth().profile?.role === "admin"
   const navigate = useNavigate()
   const detailLink = (id: string) => ({ to: `/notas-pendentes/${id}`, state: { listSearch: list.params.toString() } })
@@ -66,7 +68,25 @@ export default function PendingInvoicesPage() {
           <h1 className="text-xl font-semibold">Notas pendentes</h1>
           <InvoiceCount list={list} fallback="Notas que ainda não tiveram entrada no ERP." />
         </div>
-        <RealtimeIndicator status={list.realtime} />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="grid gap-0.5 sm:justify-items-end">
+            <p className="text-sm text-muted-foreground" aria-live="polite">
+              {scan.status && (scan.status.last_scan_at ? `Última atualização: ${formatDayAndTime(scan.status.last_scan_at)}` : "A pasta dos XMLs ainda não foi lida")}
+            </p>
+            {scan.status && !scan.status.agent_online ? (
+              <p className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
+                <span className="size-2 rounded-full bg-red-600" />
+                Agente offline
+              </p>
+            ) : (
+              <RealtimeIndicator status={list.realtime} />
+            )}
+          </div>
+          <Button variant="outline" disabled={scan.busy} onClick={() => void scan.scanNow()}>
+            <RefreshCwIcon className={cn(scan.busy && "animate-spin")} />
+            {scan.busy ? "Atualizando..." : "Atualizar agora"}
+          </Button>
+        </div>
       </div>
 
       <div className="grid gap-3 rounded-xl border bg-background p-4">

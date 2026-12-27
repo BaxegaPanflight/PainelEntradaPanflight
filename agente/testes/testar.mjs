@@ -15,7 +15,7 @@ const sha = (b) => createHash("sha256").update(b).digest("hex")
 
 /** Painel simulado: guarda o que recebeu e falha quando `fail` mandar. */
 async function panel(folder) {
-  const p = { folder, interval: 30, heartbeats: 0, batches: [], ingests: [], known: new Set(), active: 0, peak: 0, fail: () => null }
+  const p = { folder, interval: 30, heartbeats: 0, batches: [], ingests: [], known: new Set(), active: 0, peak: 0, scans: [], request: false, fail: () => null }
   p.server = http.createServer((req, res) => {
     let data = ""
     req.on("data", (c) => (data += c)).on("end", async () => {
@@ -29,6 +29,15 @@ async function panel(folder) {
         p.heartbeats++
         p.hello = body
         return send(200, { watched_folder_path: p.folder, agent_poll_interval_seconds: p.interval })
+      }
+      if (name === "agent-wait-scan") {
+        assert.ok(body.wait_seconds >= 0 && body.wait_seconds <= 60)
+        if ("scan_ok" in body) p.scans.push(body.scan_ok)
+        const end = Date.now() + body.wait_seconds * 1000
+        while (Date.now() < end && !p.request && !res.destroyed) await sleep(50)
+        const requested = p.request && body.wait_seconds > 0
+        if (requested) p.request = false
+        return send(200, { scan_requested: requested })
       }
       if (name === "agent-get-known-hashes") return send(200, { known: body.hashes.filter((h) => p.known.has(h)), next_cursor: null })
       if (name === "agent-start-batch") {
@@ -142,16 +151,21 @@ const tests = {
   async "arquivo com erro, sendo gravado ou em uso"() {
     const t = await setup("erros")
     t.put("ruim.xml", "CORROMPIDO")
-    t.put("recente.xml", "<n>recente</n>", 0)
     t.put("em-uso.xml", "<n>em uso</n>")
     const file = path.join(t.xml, "em-uso.xml").replace(/'/g, "''")
     const lock = spawn("powershell", ["-NoProfile", "-Command", `$f=[IO.File]::Open('${file}','Open','ReadWrite','Read'); 'ok'; [Console]::In.ReadLine() | Out-Null; $f.Close()`])
-    await new Promise((r) => lock.stdout.once("data", r))
-    await t.once()
-    assert.deepEqual(t.p.sent(), ["ruim.xml"])
-    assert.match(t.log(), /em uso/)
-    lock.stdin.end("\n")
-    await new Promise((r) => lock.on("close", r))
+    const unlocked = new Promise((r) => lock.on("close", r))
+    try {
+      await new Promise((r) => lock.stdout.once("data", r))
+      // Gravado logo antes da leitura, para ainda ser recente.
+      t.put("recente.xml", "<n>recente</n>", 0)
+      await t.once()
+      assert.deepEqual(t.p.sent(), ["ruim.xml"])
+      assert.match(t.log(), /em uso/)
+    } finally {
+      lock.stdin.end("\n")
+      await unlocked
+    }
     t.put("recente.xml", "<n>recente</n>")
     await t.once()
     // O arquivo com erro não é reenviado enquanto não mudar.
@@ -232,6 +246,34 @@ const tests = {
       await closed
     }
   },
+}
+
+tests["Atualizar agora"] = async () => {
+  const t = await setup("agora")
+  t.p.interval = 3600
+  const child = spawn(exe, ["--console", "--dados", t.data])
+  const closed = new Promise((r) => child.on("close", r))
+  const until = async (ok) => {
+    for (let i = 0; i < 100 && !ok(); i++) await sleep(50)
+    assert.ok(ok(), "demorou mais de 5 segundos: " + ok)
+  }
+  try {
+    await until(() => t.p.scans.length === 1)
+    t.put("nova.xml", "<n>nova</n>")
+    await sleep(1000)
+    assert.equal(t.p.ingests.length, 0)
+    t.p.request = true
+    await until(() => t.p.ingests.length === 1 && t.p.scans.length === 2)
+    // Pasta inacessível: avisa o painel que a leitura falhou.
+    t.p.folder = path.join(root, "nao-existe-agora")
+    t.p.request = true
+    await until(() => t.p.scans.length === 3)
+    assert.deepEqual(t.p.scans, [true, true, false])
+    assert.match(t.log(), /Leitura pedida pelo painel/)
+  } finally {
+    child.kill()
+    await closed
+  }
 }
 
 let failed = 0

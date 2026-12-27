@@ -62,6 +62,7 @@ Registro dos agentes locais autorizados a enviar XMLs e, no futuro, resultados d
 - `is_active` boolean NOT NULL default true
 - `last_heartbeat_at` timestamptz
 - `agent_version` text
+- `scan_requested_at`, `scan_taken_at`, `scan_finished_at`, `last_scan_at` timestamptz (botão **Atualizar agora** e horário da última leitura)
 - `created_at`, `updated_at`
 - Índices: `local_agents_api_key_hash_idx unique (api_key_hash)`
 
@@ -277,6 +278,10 @@ Realtime habilitado em `invoices` e `xml_import_batches`. Com vários usuários 
 - **`agent-heartbeat`**
   - O que faz: atualiza `local_agents.last_heartbeat_at` e `agent_version`, e devolve `watched_folder_path` e `agent_poll_interval_seconds` de `company_settings`. Assim a pasta é configurável pelo painel.
   - Quando é chamada: pelo agente, a cada ciclo.
+
+- **`agent-wait-scan`**
+  - O que faz: registra o fim da leitura e espera até 60 segundos por um pedido de **Atualizar agora**.
+  - Quando é chamada: pelo agente, entre uma leitura e outra.
 
 - **`agent-get-known-hashes`**
   - O que faz: devolve os `file_hash` já processados, para o agente não reenviar arquivos.

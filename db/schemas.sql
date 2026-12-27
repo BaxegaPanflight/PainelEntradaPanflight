@@ -1240,3 +1240,92 @@ select cron.schedule('cron_mark_stale_agents', '*/10 * * * *', 'select public.cr
 select cron.schedule('cron_close_orphan_batches', '0 * * * *', 'select public.cron_close_orphan_batches()');
 -- Dia 1 às 03:00 de Brasília.
 select cron.schedule('cron_purge_old_import_logs', '0 6 1 * *', 'select public.cron_purge_old_import_logs()');
+
+-- --------------------------------------------------------------------
+-- 22. Atualizar agora (tela /notas-pendentes)
+-- --------------------------------------------------------------------
+alter table public.local_agents
+  add column scan_requested_at timestamptz,
+  add column scan_taken_at timestamptz,
+  add column scan_finished_at timestamptz,
+  add column last_scan_at timestamptz;
+comment on column public.local_agents.scan_requested_at is 'Último clique em Atualizar agora';
+comment on column public.local_agents.scan_taken_at is 'Quando o agente recebeu o último pedido';
+comment on column public.local_agents.scan_finished_at is 'Fim da última leitura da pasta, com ou sem sucesso';
+comment on column public.local_agents.last_scan_at is 'Fim da última leitura completa da pasta';
+
+create or replace function public.report_agent_scan(p_agent_id uuid, p_ok boolean)
+returns void
+language sql
+set search_path = ''
+as $$
+  update public.local_agents a
+     set scan_finished_at = now(),
+         last_scan_at = case when p_ok then now() else a.last_scan_at end
+   where a.id = p_agent_id;
+$$;
+
+-- Verdadeiro se há um pedido novo; o mesmo pedido só é entregue uma vez.
+create or replace function public.take_scan_request(p_agent_id uuid)
+returns boolean
+language sql
+set search_path = ''
+as $$
+  with taken as (
+    update public.local_agents a
+       set scan_taken_at = now()
+     where a.id = p_agent_id and a.is_active
+       and a.scan_requested_at > coalesce(a.scan_taken_at, '-infinity')
+    returning a.id)
+  select exists (select 1 from taken);
+$$;
+
+-- Situação da leitura para qualquer usuário ativo (local_agents só é visível para admin).
+-- Um pedido só termina quando acaba uma leitura começada depois dele; após 2 minutos deixa de contar.
+create or replace function public.get_scan_status()
+returns table (agent_online boolean, pending boolean, last_scan_at timestamptz, last_scan_failed boolean)
+language plpgsql stable security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_active_user() then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  return query
+  select coalesce(bool_or(o.is_online), false),
+         coalesce(bool_or(o.is_online
+           and o.scan_requested_at > now() - interval '2 minutes'
+           and (o.scan_taken_at >= o.scan_requested_at and o.scan_finished_at > o.scan_taken_at) is not true), false),
+         max(o.last_scan_at),
+         coalesce(bool_or(o.is_online and o.scan_finished_at > coalesce(o.last_scan_at, '-infinity')), false)
+    from (select a.*, coalesce(a.last_heartbeat_at > now() - interval '15 minutes', false) as is_online
+            from public.local_agents a
+           where a.is_active) o;
+end;
+$$;
+
+-- Pede a leitura imediata aos agentes online. Falso se nenhum estiver online.
+create or replace function public.request_scan()
+returns boolean
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_active_user() then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  update public.local_agents a
+     set scan_requested_at = now()
+   where a.is_active and a.last_heartbeat_at > now() - interval '15 minutes';
+  return found;
+end;
+$$;
+
+revoke execute on function public.report_agent_scan(uuid, boolean) from public, anon, authenticated;
+revoke execute on function public.take_scan_request(uuid) from public, anon, authenticated;
+revoke execute on function public.get_scan_status() from public, anon;
+revoke execute on function public.request_scan() from public, anon;
+grant execute on function public.report_agent_scan(uuid, boolean) to service_role;
+grant execute on function public.take_scan_request(uuid) to service_role;
+grant execute on function public.get_scan_status() to authenticated;
+grant execute on function public.request_scan() to authenticated;
