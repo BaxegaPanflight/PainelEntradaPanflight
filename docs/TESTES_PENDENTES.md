@@ -26,7 +26,7 @@ Marque com `[x]` ao concluir.
 - [ ] Varredura completa da pasta real, com o agente instalado.
 
 ## Notas pendentes
-- [ ] Com o agente instalado, colocar um XML na pasta e clicar em **Atualizar agora**: a nota deve aparecer em poucos segundos e o horário da última atualização deve mudar. Em 28/12/2026 o botão leu a pasta e o horário mudou; falta repetir com um XML novo na pasta.
+- [x] Com o agente instalado, colocar um XML na pasta e clicar em **Atualizar agora**: a nota deve aparecer em poucos segundos e o horário da última atualização deve mudar. Feito em 28/12/2026 com nota fictícia: 4 segundos do clique até a nota ser gravada.
 - [ ] Deixar a tela aberta em dois computadores e importar uma nota: ela deve aparecer nos dois em até 5 segundos, sem recarregar.
 - [ ] Buscar uma nota real por número, chave, fornecedor e pedido.
 
